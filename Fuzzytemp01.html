@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Retriever</title>
+
+  <!-- ✅ Bootstrap 5 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', Arial, sans-serif;
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+      background-color: #f9fafb;
+      color: #333;
+    }
+    h2 {
+      text-align: center;
+      margin-bottom: 1.5rem;
+      font-weight: 600;
+    }
+    input[type="file"] {
+      display: block;
+      width: 100%;
+      padding: 6px 10px;
+      font-size: 0.9rem;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+
+    input[type="text"], input[type="password"], select, datalist, textarea {
+      font-size: 0.9rem;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 8px;
+    }
+    button {
+      padding: 6px 10px;
+      font-size: 0.9rem;
+      margin: 5px 3px 5px 0;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      background-color: #007bff;
+      color: white;
+      transition: background-color 0.2s ease;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+
+    /* Ensure uniform height for buttons and fields */
+    input[type="text"], input[type="password"], button {
+      height: 38px !important;
+    }
+
+    .link-row,
+    .password-row,
+    .search-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    #linkInput, #encryptedLinkSelector {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .result-block {
+      border-top: 1px solid #ddd;
+      padding: 6px 0 4px;
+      margin-top: 6px;
+      background: #fff;
+      border-radius: 6px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .result-block h4 {
+      margin: 4px 0 8px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      margin: 2px 0;
+      flex-wrap: wrap;
+    }
+
+    .field-row label {
+      flex: 1;
+      font-weight: 500;
+      font-size: 0.85rem;
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+
+    .field-row input {
+      flex: 2;
+      font-size: 0.85rem;
+      padding: 4px;
+      box-sizing: border-box;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+    }
+
+    .field-row button.copy-btn {
+      flex-shrink: 0;
+      margin-left: 6px;
+      font-size: 0.85rem;
+      padding: 4px 8px;
+      background-color: #6c757d;
+    }
+
+    .field-row button.copy-btn:hover {
+      background-color: #5a6268;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      margin-top: 20px;
+      font-size: 0.9rem;
+      display: none;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+      background: #fff;
+      padding: 10px;
+    }
+
+    #textarea1-buttons,
+    #textarea2-buttons {
+      display: none;
+      gap: 10px;
+      margin-top: 6px;
+      flex-wrap: nowrap;
+    }
+
+    hr {
+      margin: 1.5rem 0;
+    }
+
+    label {
+      font-weight: 500;
+      margin-top: 0.5rem;
+      display: block;
+    }
+
+    @media (max-width: 576px) {
+      body {
+        padding: 10px;
+      }
+      h2 {
+        font-size: 1.4rem;
+      }
+      button {
+        width: 100%;
+      }
+      .link-row,
+      .password-row,
+      .search-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+    }
+
+    @media (max-width: 420px) {
+      input[type="text"], input[type="password"], .form-control {
+        font-size: 0.82rem !important;
+        padding: 6px !important;
+      }
+
+      button {
+        font-size: 0.78rem !important;
+        padding: 4px 8px !important;
+        height: 38px !important;
+        line-height: 1 !important;
+        min-width: 0 !important;
+        max-width: 100%;
+        box-sizing: border-box !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+
+      #textarea1-buttons button,
+      #textarea2-buttons button,
+      .password-row > button,
+      .search-row > button {
+        max-width: 220px !important;
+      }
+
+      .field-row button.copy-btn {
+        padding: 4px 6px !important;
+        font-size: 0.78rem !important;
+        margin-left: 6px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        height: 38px !important;
+      }
+
+      .link-row, .password-row, .search-row {
+        gap: 8px;
+      }
+
+      .result-block h4 { font-size: 0.95rem; }
+    }
+
+    /* Toast Notifications */
+    #toastContainer {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      width: auto;
+      max-width: 90%;
+      align-items: center;
+    }
+
+    .toast {
+      background-color: #333;
+      color: white;
+      padding: 10px 15px;
+      border-radius: 6px;
+      min-width: 200px;
+      max-width: 100%;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      font-size: 0.9rem;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(-20px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: auto;
+      word-wrap: break-word;
+    }
+
+    .toast.show {
+      opacity: 0.95;
+      transform: translateY(0);
+    }
+
+    .toast-success { background-color: #28a745; }
+    .toast-error { background-color: #dc3545; }
+    .toast-info { background-color: #17a2b8; }
+
+    @media (max-width: 360px) {
+      .toast {
+        font-size: 0.8rem;
+        padding: 8px 12px;
+        min-width: 150px;
+      }
+    }
+
+    /* Modernized search result cards */
+    .result-card {
+      border: 1px solid #e0e0e0;
+      border-radius: 10px;
+      background-color: #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+      margin-bottom: 10px;
+      padding: 10px 14px;
+      transition: box-shadow 0.2s ease-in-out;
+    }
+    .result-card:hover {
+      box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+    }
+    .result-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .result-card h5 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #007bff;
+      margin: 0;
+    }
+    .result-field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+    .result-field input {
+      flex: 1;
+      min-width: 200px;
+      background-color: #f8f9fa;
+      border: none;
+      font-size: 0.9rem;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    .result-field input.editing-field {
+      background-color: #fff;
+      border: 1px solid #007bff;
+    }
+    .result-field button {
+      margin-left: 0;
+      font-size: 0.85rem;
+    }
+
+    .add-tag-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: #f8f9fa;
+      border: 1px solid #dee2e6;
+      border-radius: 8px;
+      padding: 8px;
+      margin: 6px 0 10px;
+    }
+    .add-tag-panel input {
+      flex: 1 1 180px;
+      background: #fff;
+      border: 1px solid #ced4da;
+    }
+
+    @media (max-width: 576px) {
+      .d-flex.flex-wrap.gap-2 > button {
+        flex: 1 1 100%;
+        width: 100%;
+        text-align: center;
+      }
+    }
+
+    #decomWrapper {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 8px;
+    }
+
+    #decomWrapper .form-check-input {
+      height: 34px;
+      width: 60px;
+      margin-top: 0;
+    }
+
+    #decomWrapper .form-check-label {
+      margin-left: 6px;
+      font-weight: 500;
+      font-size: 0.9rem;
+    }
+
+    .result-field textarea.form-control {
+      background-color: #f8f9fa;
+      border: 1px solid #ced4da;
+      border-radius: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      font-size: 1rem;
+      line-height: 1.5;
+      resize: vertical;
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 38px;
+      white-space: pre-wrap;
+    }
+
+    /* PIN modal */
+    .pin-modal {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(6px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+
+    .pin-modal-content {
+      background: #fff;
+      color: #111;
+      padding: 20px;
+      border-radius: 12px;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      min-width: 260px;
+      max-width: 400px;
+      width: 100%;
+      box-sizing: border-box;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .pin-modal-content h2 {
+      margin-bottom: 12px;
+      font-size: 1.3rem;
+      font-weight: 600;
+    }
+
+    .pin-top-buttons {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .pin-top-buttons button {
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background-color: #007bff;
+      color: #fff;
+      transition: background-color 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pin-top-buttons button:hover {
+      background-color: #0056b3;
+    }
+
+    .pin-modal-content input {
+      font-size: 1rem;
+      padding: 10px 12px;
+      width: 100%;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      margin-bottom: 12px;
+      text-align: center;
+      background: #f8f9fa;
+      box-sizing: border-box;
+    }
+
+    .pin-modal-content button#pinSubmit {
+      width: 100%;
+      padding: 10px 16px;
+      font-size: 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      background-color: #007bff;
+      color: #fff;
+      border: none;
+      transition: background-color 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .pin-modal-content button#pinSubmit:hover {
+      background-color: #0056b3;
+    }
+
+    #pinError {
+      color: #dc3545;
+      margin-top: 8px;
+      font-size: 0.875rem;
+      display: none;
+    }
+
+    @media (max-width: 320px) {
+      .pin-modal-content {
+        padding: 20px 15px;
+        min-width: auto;
+        width: 90%;
+      }
+
+      .pin-modal-content input,
+      .pin-modal-content button#pinSubmit {
+        font-size: 0.95rem;
+        padding: 8px 10px;
+      }
+
+      .pin-top-buttons button {
+        padding: 6px 8px;
+        font-size: 0.8rem;
+      }
+    }
+  </style>
+
+  <script src="init.var.js"></script>
+  <script src="crypto-js.min.js"></script>
+</head>
+
+<body>
+  <!-- PIN Modal -->
+  <div id="pinModal" class="pin-modal">
+    <div class="pin-modal-content">
+      <h2>Enter PIN</h2>
+
+      <div class="pin-top-buttons">
+        <button type="button" id="fetchDropboxBtn">🌐</button>
+        <button type="button" id="pinKeyUploadBtn">📂</button>
+      </div>
+
+      <input type="password" id="pinKeyInput" placeholder="Paste key or link">
+      <input type="tel" id="pinInput" placeholder="PIN" maxlength="10" pattern="[0-9]*" inputmode="numeric">
+      <button id="pinSubmit">Unlock</button>
+      <div id="pinError">Incorrect PIN. Try again.</div>
+    </div>
+  </div>
+
+  <h2>Retriever</h2>
+
+  <label id="fileLabel">Upload File (.txt):</label>
+  <input type="file" id="fileInput" accept=".txt" class="form-control mb-2">
+
+  <label id="linkLabel">Paste Link:</label>
+  <div class="link-row">
+    <input type="text" id="linkInput" placeholder="Paste link here..." class="form-control" />
+    <input list="encryptedLinks" id="encryptedLinkSelector" placeholder="Or select predefined" class="form-control" />
+    <datalist id="encryptedLinks">
+      <option value="gtxt"></option>
+      <option value="john"></option>
+      <option value="paul"></option>
+      <option value="Ri"></option>
+    </datalist>
+  </div>
+
+  <label id="aesLabel">AES Decryption Password and Load:</label>
+  <div class="password-row">
+    <input type="password" inputmode="numeric" id="aesPassword" placeholder="Enter AES password" class="form-control">
+    <button id="loadEncryptedBtn" onclick="loadEncryptedData()">🔓 Load Encrypted Data</button>
+    <button id="resetBtn" onclick="resetAll()" style="display:none;background-color:#dc3545;color:white;">🔄 Reset</button>
+    <div class="form-check form-switch" id="decomWrapper" style="display:none; margin-left:10px;">
+      <input class="form-check-input" type="checkbox" id="decomCheckbox">
+      <label class="form-check-label" for="decomCheckbox">Decom</label>
+    </div>
+  </div>
+
+  <hr>
+
+  <label>Fuzzy Search by Account Label:</label>
+  <div class="search-row">
+    <input type="text" id="searchInput" placeholder="Search 'john bank', etc." oninput="handleSearch()" class="form-control">
+    <button onclick="retrieveAll()">📜 Retrieve All</button>
+    <button type="button" id="newRecordBtn" onclick="openNewRecordEditor()" style="display:none;background-color:#198754;color:white;">➕ New Record</button>
+  </div>
+
+  <div id="newRecordPanel" style="display:none;" class="result-card"></div>
+  <div id="searchResults"></div>
+
+  <!-- Textarea 1 -->
+  <textarea id="allDecrypted" readonly></textarea>
+
+  <div id="textarea1-buttons" style="display:none;">
+    <button onclick="encryptTextareaContent()">🔒 Encrypt Textarea Content</button>
+    <button onclick="copyTextareaContent('allDecrypted')">📋 Copy Textarea Content</button>
+    <button onclick="saveTextareaContent('allDecrypted')">💾 Save Textarea Content</button>
+  </div>
+
+  <!-- Textarea 2 -->
+  <textarea id="encryptedOutput" readonly style="display:none;"></textarea>
+
+  <div id="textarea2-buttons" style="display:none;">
+    <button onclick="copyTextareaContent('encryptedOutput')">📋 Copy Encrypted Content</button>
+    <button onclick="saveTextareaContent('encryptedOutput')">💾 Save Encrypted Content</button>
+  </div>
+
+  <script src="crypto-js.min.js"></script>
+  <script src="base.js"></script>
+
+  <script>
+    const HARDCODED_FALLBACK_LINK = "https://example.com/default.txt";
+    const ENCRYPTED_LINKS = {
+      gtxt: "https://script.google.com/macros/s/AKfycbxEIZ0UWhciGLSYKkMVbbudHlOElfDS1HTW9m24GJ-DuWyPBrTEDep5-V8VXKPMO9so/exec",
+      test: "U2FsdGVkX1/e1MQlF8ECQGTO7yTWEPhUgJy9frLZ4nF0DpYqjyggP8SR5fH8mWB9633XbVG6QV9dpNcbSjR68OAcW4xvu/S0345E1I8nL/zN7X49/+A4gkuAVGHK9pw3H8O9MNfV0De1GT7spsTjl69FqXo1M7V0J0fVL7KlLFt9+11beAje02UU09NDrz/Va2lfEPCR2ku5pBnLfDN04w==",
+      paul: "U2FsdGVkX19oN2I7FJ6X/o8pbcMspFUyCz...",
+      Ri: "U2FsdGVkX1//8EDbsM7kwHHonH3e3NJcJWZkp2SCp0pVsoRxIfkd1f0hLyA0imWtyROgwzV7FtGGJdek1fJ9yJYpUpzrRMt7XEH+7bCOv2fQS7gIANh5aEdQhGUfvPF3ZjWz6rcp4WcHj2Tevwn7tH9ATKT6F20JtZ4iVkend7uFDXeMrH0nBQwGW2xTsltV",
+      Vr: "U2FsdGVkX18Sjjuw3NyzTIMxI/+pINHf2d5KjoSsHG3X7MJSo6arv5QAydarMvck9Zel7Bar5+rQGdvwGTCiZaVA44x7oMHRjwNKhnum4HJxgoCMkgI+QiHc2Dj9G3/staFJhIeOz8pIegq0iEPFIjsxOZBzlaY8NKpPs9h7jt6WbkwT/CYl9nRgqgh2xB4vjNtKbbcZ0UzK+lKQGuPkHQ==",
+      mano: "U2FsdGVkX19VoivPdGfYddvYxGHUXWkX..."
+    };
+
+    let encryptedContent = '';
+    let decryptedBlocks = [];
+    let rawEncryptedChunks = [];
+    let undecryptedChunks = [];
+    let activeSourceType = 'readonly';
+    let activeExecUrl = '';
+    let activeRawPass = '';
+    let isLoading = false;
+    let openDropdownMenu = null;
+
+    document.addEventListener('click', () => {
+      if (openDropdownMenu) {
+        openDropdownMenu.style.display = 'none';
+        openDropdownMenu = null;
+      }
+    });
+
+    function isAppsScriptExecUrl(url) {
+      return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test(String(url || '').trim());
+    }
+
+    function escapeRegExp(str) {
+      return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function formatTimestamp(date = new Date()) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+             `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    function ensureEditableSource() {
+      if (activeSourceType !== 'txt' || !isAppsScriptExecUrl(activeExecUrl)) {
+        showToast("Read-only source: updates/saves require a Google Apps Script (.txt) link.", "error");
+        return false;
+      }
+      if (!activeRawPass) {
+        showToast("Missing active AES session password. Please reload.", "error");
+        return false;
+      }
+      return true;
+    }
+
+    // === File Loader ===
+    document.getElementById('fileInput').addEventListener('change', function() {
+      const file = this.files[0];
+      if (!file) return;
+      activeSourceType = 'readonly';
+      activeExecUrl = '';
+      const reader = new FileReader();
+      reader.onload = e => {
+        encryptedContent = e.target.result;
+        showToast("File loaded (read-only).", "success");
+      };
+      reader.readAsText(file);
+    });
+
+    // === Fetch helper (supports .txt JSON from Apps Script and raw text) ===
+    async function loadRemoteContent(url) {
+      try {
+        const isExec = isAppsScriptExecUrl(url);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Network or CORS error.");
+        const text = await res.text();
+
+        if (isExec) {
+          let parsed = null;
+          try {
+            parsed = JSON.parse(text);
+          } catch (_) {
+            throw new Error("Apps Script did not return valid JSON.");
+          }
+          if (!parsed || parsed.ok !== true || typeof parsed.content !== 'string') {
+            throw new Error((parsed && parsed.error) || "Apps Script read failed.");
+          }
+          activeSourceType = parsed.sourceType === 'txt' ? 'txt' : 'txt';
+          activeExecUrl = url;
+          return parsed.content;
+        }
+
+        activeSourceType = 'readonly';
+        activeExecUrl = '';
+        return text;
+      } catch (err) {
+        showToast("Failed to fetch file: " + err.message, "error");
+        return null;
+      }
+    }
+
+    function resolveLink(linkInput, selector, rawPass) {
+      if (linkInput) {
+        if (/^U2FsdGVkX1/i.test(linkInput)) {
+          const dec = base.decryptText(linkInput, rawPass, true);
+          if (!dec) throw new Error("Invalid encrypted link.");
+          return dec.trim();
+        }
+        return linkInput;
+      }
+      if (selector && Object.prototype.hasOwnProperty.call(ENCRYPTED_LINKS, selector)) {
+        const entry = ENCRYPTED_LINKS[selector];
+        if (/^https?:\/\//i.test(entry)) {
+          return entry.trim();
+        }
+        const dec = base.decryptText(entry, rawPass, true);
+        if (!dec) throw new Error("Invalid password or link.");
+        return dec.trim();
+      }
+      return HARDCODED_FALLBACK_LINK;
+    }
+
+    function splitBlocksPreservingSoftDeleted(plainXml) {
+      const blocks = [];
+      const parts = plainXml.split(/(<(?:Deleted\d*)?ACTDET>)/i);
+      let buffer = '';
+
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        if (/^<(?:Deleted\d*)?ACTDET>$/i.test(part)) {
+          if (buffer.trim()) blocks.push(buffer);
+          buffer = part;
+        } else {
+          buffer += part;
+        }
+      }
+      if (buffer.trim()) blocks.push(buffer);
+      return blocks;
+    }
+
+    function getRootTagName(block) {
+      const m = String(block || '').match(/<((?:Deleted\d*)?ACTDET)>/i);
+      return m ? m[1] : 'ACTDET';
+    }
+
+    function isSoftDeletedBlock(block) {
+      return /^<Deleted\d*ACTDET>/i.test(String(block || '').trim());
+    }
+
+    function getAccountLabel(block) {
+      const m = String(block || '').match(/<AccountLabel>([\s\S]*?)<\/AccountLabel>/i);
+      if (m) return m[1];
+      const rootTag = getRootTagName(block);
+      return rootTag;
+    }
+
+    function updateBlockTimestamp(block, timestampStr) {
+      let updated = String(block);
+      if (/<DateUpdated>[\s\S]*?<\/DateUpdated>/i.test(updated)) {
+        updated = updated.replace(/<DateUpdated>[\s\S]*?<\/DateUpdated>/i, `<DateUpdated>${timestampStr}</DateUpdated>`);
+      } else {
+        const rootTag = getRootTagName(updated);
+        const closeTag = new RegExp(`</${escapeRegExp(rootTag)}>\\s*$`, 'i');
+        if (closeTag.test(updated)) {
+          updated = updated.replace(closeTag, `<DateUpdated>${timestampStr}</DateUpdated></${rootTag}>`);
+        }
+      }
+      return updated;
+    }
+
+    function getNextSoftDeleteName(block, baseTagName) {
+      const cleanBase = String(baseTagName || '').replace(/^Deleted\d*/i, '');
+      const existingMatches = [...String(block).matchAll(new RegExp(`Deleted(\\d*)${escapeRegExp(cleanBase)}`, 'gi'))];
+      let maxNum = 0;
+      for (const m of existingMatches) {
+        const num = m[1] === '' ? 1 : parseInt(m[1], 10);
+        if (!Number.isNaN(num) && num > maxNum) maxNum = num;
+      }
+      return `Deleted${maxNum + 1}${cleanBase}`;
+    }
+
+    function getNextRecNo() {
+      let maxVal = 0;
+      let padLen = 5;
+      for (const block of decryptedBlocks) {
+        const m = String(block).match(/<RecNo>\s*([^<]+?)\s*<\/RecNo>/i);
+        if (!m) continue;
+        const raw = m[1].trim();
+        const num = parseInt(raw, 10);
+        if (!Number.isNaN(num)) {
+          if (num > maxVal) maxVal = num;
+          if (/^\d+$/.test(raw) && raw.length > padLen) {
+            padLen = raw.length;
+          }
+        }
+      }
+      return String(maxVal + 1).padStart(padLen, '0');
+    }
+
+    // === Main Decryption Logic ===
+    async function loadEncryptedData() {
+      if (isLoading) return;
+      const aesPasswordInput = document.getElementById('aesPassword').value.trim();
+      if (!aesPasswordInput) { showToast("Enter AES password.", "error"); return; }
+
+      isLoading = true;
+      const rawPass = PREFIXS + aesPasswordInput + POSTFIXS;
+
+      const loadBtn = document.getElementById('loadEncryptedBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      let content = encryptedContent;
+
+      const linkInputField = document.getElementById('linkInput');
+      const linkInput = linkInputField.value.trim();
+      const selector = document.getElementById('encryptedLinkSelector').value.trim();
+      const fileInput = document.getElementById('fileInput');
+
+      try {
+        if (!content) {
+          let finalLink = null;
+          try {
+            finalLink = resolveLink(linkInput, selector, rawPass);
+          } catch {
+            showToast("Invalid password or link.", "error");
+            return;
+          }
+
+          content = await loadRemoteContent(finalLink);
+          if (!content) return;
+        }
+
+        decryptedBlocks = [];
+        rawEncryptedChunks = [];
+        undecryptedChunks = [];
+
+        const base64Matches = [...content.matchAll(/U2FsdGVkX1[\s\S]+?(?=U2FsdGVkX1|$)/g)];
+        if (!base64Matches.length) {
+          showToast("No valid Base64 blocks found.", "error");
+          return;
+        }
+
+        let blockCount = 0;
+        let entryCount = 0;
+
+        for (const match of base64Matches) {
+          const chunk = match[0].trim();
+          rawEncryptedChunks.push(chunk);
+          let dec = '';
+          try {
+            dec = base.decryptText(chunk, rawPass, true);
+            if (!dec || !dec.trim()) {
+              undecryptedChunks.push(chunk);
+              continue;
+            }
+          } catch {
+            console.warn("Failed to decrypt a block, preserving raw chunk.");
+            undecryptedChunks.push(chunk);
+            continue;
+          }
+
+          blockCount++;
+          const splitBlocks = splitBlocksPreservingSoftDeleted(dec);
+          decryptedBlocks.push(...splitBlocks);
+          entryCount = decryptedBlocks.filter(x => /<(?:Deleted\d*)?ACTDET>/i.test(x)).length;
+        }
+
+        if (!decryptedBlocks.length) {
+          showToast("Decryption failed — no valid entries.", "error");
+          return;
+        }
+
+        activeRawPass = rawPass;
+        showToast(`Success: ${blockCount} Blocks and ${entryCount} entries`, "success");
+
+        // Hide file, link, and AES input after successful load
+        document.getElementById('fileInput').style.display = 'none';
+        document.getElementById('linkInput').style.display = 'none';
+        document.getElementById('encryptedLinkSelector').style.display = 'none';
+        document.getElementById('aesPassword').style.display = 'none';
+        document.getElementById('fileLabel').style.display = 'none';
+        document.getElementById('linkLabel').style.display = 'none';
+        document.getElementById('aesLabel').style.display = 'none';
+
+        // Reset UI
+        document.getElementById('searchInput').value = '';
+        document.getElementById('searchResults').innerHTML = '';
+        document.getElementById('newRecordPanel').style.display = 'none';
+        const area = document.getElementById('allDecrypted');
+        area.style.display = 'none';
+        area.value = '';
+        document.getElementById('textarea1-buttons').style.display = 'none';
+        document.getElementById('encryptedOutput').style.display = 'none';
+        document.getElementById('textarea2-buttons').style.display = 'none';
+
+        // Clear password, link, and file input
+        document.getElementById('aesPassword').value = '';
+        linkInputField.value = '';
+        document.getElementById('encryptedLinkSelector').value = '';
+        fileInput.value = '';
+        encryptedContent = '';
+
+        // Load button success state
+        loadBtn.style.backgroundColor = '#28a745';
+        loadBtn.style.color = 'white';
+        loadBtn.textContent = "✅ Loaded";
+        loadBtn.disabled = true;
+
+        // Show Reset, Decom, and New Record controls
+        resetBtn.style.display = 'inline-block';
+        document.getElementById('decomWrapper').style.display = 'inline-flex';
+        document.getElementById('newRecordBtn').style.display = 'inline-block';
+      } catch (err) {
+        console.error("Decryption failed:", err);
+        showToast("Decryption failed.", "error");
+        decryptedBlocks = [];
+        undecryptedChunks = [];
+        loadBtn.style.backgroundColor = '#007bff';
+        loadBtn.style.color = 'white';
+        loadBtn.textContent = "🔓 Load Encrypted Data";
+        loadBtn.disabled = false;
+        resetBtn.style.display = 'none';
+      } finally {
+        isLoading = false;
+      }
+    }
+
+    // === Persist full-file replace to Apps Script ===
+    async function persistAllBlocksToDrive(statusMessage = "Saved to Google Drive.") {
+      if (!ensureEditableSource()) return false;
+
+      const encryptedDecrypted = base.encryptText(decryptedBlocks.join('\n'), activeRawPass, true);
+      const payloadParts = [encryptedDecrypted];
+      if (undecryptedChunks.length) {
+        payloadParts.push(...undecryptedChunks);
+      }
+      const finalEncryptedContent = payloadParts.join('\n');
+
+      try {
+        const res = await fetch(activeExecUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'replace',
+            encryptedContent: finalEncryptedContent
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || data.ok !== true) {
+          throw new Error((data && data.error) || "Save failed.");
+        }
+        showToast(data.backupName ? `${statusMessage} (Backup: ${data.backupName})` : statusMessage, "success");
+        return true;
+      } catch (err) {
+        showToast("Save failed: " + err.message, "error");
+        return false;
+      }
+    }
+
+    // --- Reset all page content ---
+    function resetAll() {
+      decryptedBlocks = [];
+      rawEncryptedChunks = [];
+      undecryptedChunks = [];
+      activeSourceType = 'readonly';
+      activeExecUrl = '';
+      activeRawPass = '';
+      isLoading = false;
+
+      document.getElementById('searchInput').value = '';
+      document.getElementById('searchResults').innerHTML = '';
+      document.getElementById('newRecordPanel').style.display = 'none';
+      document.getElementById('allDecrypted').value = '';
+      document.getElementById('allDecrypted').style.display = 'none';
+      document.getElementById('textarea1-buttons').style.display = 'none';
+      document.getElementById('encryptedOutput').value = '';
+      document.getElementById('encryptedOutput').style.display = 'none';
+      document.getElementById('textarea2-buttons').style.display = 'none';
+      document.getElementById('newRecordBtn').style.display = 'none';
+
+      const fileInput = document.getElementById('fileInput');
+      fileInput.value = '';
+      encryptedContent = '';
+
+      document.getElementById('linkInput').value = '';
+      document.getElementById('encryptedLinkSelector').value = '';
+      document.getElementById('aesPassword').value = '';
+
+      const loadBtn = document.getElementById('loadEncryptedBtn');
+      loadBtn.style.backgroundColor = '#007bff';
+      loadBtn.style.color = 'white';
+      loadBtn.textContent = "🔓 Load Encrypted Data";
+      loadBtn.disabled = false;
+
+      document.getElementById('resetBtn').style.display = 'none';
+      document.getElementById('decomCheckbox').checked = false;
+      document.getElementById('decomWrapper').style.display = 'none';
+
+      document.getElementById('fileInput').style.display = 'block';
+      document.getElementById('linkInput').style.display = 'block';
+      document.getElementById('encryptedLinkSelector').style.display = 'inline-block';
+      document.getElementById('aesPassword').style.display = 'inline-block';
+      document.getElementById('loadEncryptedBtn').style.display = 'inline-block';
+      document.getElementById('fileLabel').style.display = 'block';
+      document.getElementById('linkLabel').style.display = 'block';
+      document.getElementById('aesLabel').style.display = 'block';
+    }
+
+    // === New Record Editor ===
+    function openNewRecordEditor() {
+      if (!ensureEditableSource()) return;
+      const panel = document.getElementById('newRecordPanel');
+      panel.style.display = 'block';
+      const nextRecNo = getNextRecNo();
+      panel.innerHTML = `
+        <h5>New Record (RecNo: ${nextRecNo})</h5>
+        <div class="result-field"><small style="font-weight:600;margin-right:8px;">AccountLabel:</small><input type="text" id="newAccountLabel" placeholder="Account Label"></div>
+        <div class="result-field"><small style="font-weight:600;margin-right:8px;">Username:</small><input type="text" id="newUsername" placeholder="Username"></div>
+        <div class="result-field"><small style="font-weight:600;margin-right:8px;">Password:</small><input type="text" id="newPassword" placeholder="Password"></div>
+        <div class="result-field"><small style="font-weight:600;margin-right:8px;">Notes:</small><input type="text" id="newNotes" placeholder="Notes"></div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button type="button" id="saveNewRecordBtn" style="background-color:#28a745;color:white;">💾 Save Record</button>
+          <button type="button" id="cancelNewRecordBtn" style="background-color:#6c757d;color:white;">Cancel</button>
+        </div>
+      `;
+
+      document.getElementById('cancelNewRecordBtn').onclick = () => {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+      };
+
+      document.getElementById('saveNewRecordBtn').onclick = async () => {
+        const label = document.getElementById('newAccountLabel').value.trim();
+        if (!label) {
+          showToast("AccountLabel is required.", "error");
+          return;
+        }
+        const now = formatTimestamp();
+        const recNo = getNextRecNo();
+        const username = document.getElementById('newUsername').value;
+        const password = document.getElementById('newPassword').value;
+        const notes = document.getElementById('newNotes').value;
+
+        const newBlock =
+          `<ACTDET>` +
+          `<RecNo>${recNo}</RecNo>` +
+          `<AccountLabel>${label}</AccountLabel>` +
+          `<Username>${username}</Username>` +
+          `<Password>${password}</Password>` +
+          `<Notes>${notes}</Notes>` +
+          `<DateAdded>${now}</DateAdded>` +
+          `<DateUpdated>${now}</DateUpdated>` +
+          `</ACTDET>`;
+
+        decryptedBlocks.push(newBlock);
+        const saved = await persistAllBlocksToDrive("New record added.");
+        if (saved) {
+          panel.style.display = 'none';
+          panel.innerHTML = '';
+          handleSearch();
+        } else {
+          decryptedBlocks.pop();
+        }
+      };
+    }
+
+    // === Fuzzy Search ===
+    function normalizeText(str) {
+      return str.toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim().split(/\s+/);
+    }
+
+    function handleSearch() {
+      const includeDecom = document.getElementById('decomCheckbox').checked;
+      const qRaw = document.getElementById('searchInput').value.trim();
+      const resultsDiv = document.getElementById('searchResults');
+      resultsDiv.innerHTML = '';
+
+      const area = document.getElementById('allDecrypted');
+      area.style.display = 'none';
+      area.value = '';
+      document.getElementById('textarea1-buttons').style.display = 'none';
+
+      const q = qRaw.toLowerCase().trim().split(/\s+/).filter(x => x);
+      if (!q.length) return;
+
+      decryptedBlocks.forEach((block, blockIndex) => {
+        const isDeletedBlock = isSoftDeletedBlock(block);
+        if (!includeDecom && (isDeletedBlock || /decom/i.test(block))) return;
+
+        const labelText = getAccountLabel(block);
+        const labelWords = labelText.toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim().split(/\s+/);
+        if (!q.every(term => labelWords.some(w => w.includes(term)))) return;
+
+        const cont = document.createElement('div');
+        cont.className = 'result-card';
+
+        const headerRow = document.createElement('div');
+        headerRow.className = 'result-card-header';
+
+        const header = document.createElement('h5');
+        header.innerText = isDeletedBlock ? `[DELETED] ${labelText}` : labelText;
+        headerRow.appendChild(header);
+
+        const delBlockBtn = document.createElement('button');
+        delBlockBtn.type = 'button';
+        delBlockBtn.className = 'btn btn-outline-danger btn-sm';
+        delBlockBtn.textContent = 'Delete Block';
+        delBlockBtn.onclick = async () => {
+          if (!ensureEditableSource()) return;
+          const prevBlock = decryptedBlocks[blockIndex];
+          const rootTag = getRootTagName(prevBlock);
+          const newRootTag = getNextSoftDeleteName(prevBlock, rootTag);
+          const now = formatTimestamp();
+
+          let updated = prevBlock.replace(
+            new RegExp(`^<${escapeRegExp(rootTag)}>`, 'i'),
+            `<${newRootTag}>`
+          );
+          updated = updated.replace(
+            new RegExp(`</${escapeRegExp(rootTag)}>\\s*$`, 'i'),
+            `</${newRootTag}>`
+          );
+          updated = updateBlockTimestamp(updated, now);
+
+          decryptedBlocks[blockIndex] = updated;
+          const saved = await persistAllBlocksToDrive("Block soft-deleted.");
+          if (saved) {
+            handleSearch();
+          } else {
+            decryptedBlocks[blockIndex] = prevBlock;
+          }
+        };
+        headerRow.appendChild(delBlockBtn);
+        cont.appendChild(headerRow);
+
+        [...block.matchAll(/<([^\/][^>]+)>(.*?)<\/\1>/g)].forEach(f => {
+          const tagName = f[1];
+          const tagValue = f[2];
+          if (tagName === 'AccountLabel') return;
+
+          const fieldDiv = document.createElement('div');
+          fieldDiv.className = 'result-field';
+
+          const label = document.createElement('small');
+          label.textContent = tagName + ':';
+          label.style.fontWeight = '600';
+          label.style.marginRight = '8px';
+          label.style.flexShrink = '0';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.readOnly = true;
+
+          if (tagName.trim().toLowerCase() === 'password') {
+            input.value = '********';
+            input.dataset.realValue = tagValue;
+          } else {
+            input.value = tagValue;
+          }
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn btn-outline-secondary btn-sm copy-btn';
+          copyBtn.innerHTML = 'Copy';
+          copyBtn.onclick = () => {
+            const copyText = input.dataset.realValue !== undefined ? input.dataset.realValue : input.value;
+            navigator.clipboard.writeText(copyText);
+            showToast("Copied to clipboard.", "success");
+          };
+
+          // Field '+' dropdown beside Copy
+          const plusWrap = document.createElement('div');
+          plusWrap.style.position = 'relative';
+          plusWrap.style.display = 'inline-block';
+
+          const plusBtn = document.createElement('button');
+          plusBtn.type = 'button';
+          plusBtn.className = 'btn btn-outline-primary btn-sm';
+          plusBtn.textContent = '+';
+          plusBtn.title = 'Field actions';
+
+          const menu = document.createElement('div');
+          menu.style.display = 'none';
+          menu.style.position = 'absolute';
+          menu.style.right = '0';
+          menu.style.top = '100%';
+          menu.style.zIndex = '1000';
+          menu.style.background = '#fff';
+          menu.style.border = '1px solid #ccc';
+          menu.style.borderRadius = '6px';
+          menu.style.boxShadow = '0 4px 12px rgba(0,0,0,0.15)';
+          menu.style.minWidth = '130px';
+          menu.style.padding = '4px 0';
+
+          const makeMenuItem = (text, onClick) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.textContent = text;
+            item.style.display = 'block';
+            item.style.width = '100%';
+            item.style.textAlign = 'left';
+            item.style.background = 'transparent';
+            item.style.color = '#212529';
+            item.style.margin = '0';
+            item.style.borderRadius = '0';
+            item.style.padding = '6px 12px';
+            item.style.height = 'auto';
+            item.onmouseenter = () => { item.style.background = '#f1f3f5'; };
+            item.onmouseleave = () => { item.style.background = 'transparent'; };
+            item.onclick = async (ev) => {
+              ev.stopPropagation();
+              menu.style.display = 'none';
+              openDropdownMenu = null;
+              await onClick();
+            };
+            return item;
+          };
+
+          // Edit
+          menu.appendChild(makeMenuItem('Edit', () => {
+            if (!ensureEditableSource()) return;
+            input.readOnly = false;
+            input.classList.add('editing-field');
+            input.value = input.dataset.realValue !== undefined ? input.dataset.realValue : tagValue;
+            input.focus();
+
+            if (!fieldDiv.querySelector('.save-field-btn')) {
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'btn btn-success btn-sm save-field-btn';
+              saveBtn.textContent = 'Save';
+              saveBtn.onclick = async () => {
+                const newVal = input.value;
+                const now = formatTimestamp();
+                const prevBlock = decryptedBlocks[blockIndex];
+                const tagRegex = new RegExp(`(<${escapeRegExp(tagName)}>)[\\s\\S]*?(<\\/${escapeRegExp(tagName)}>)`);
+                if (!tagRegex.test(prevBlock)) {
+                  showToast(`Tag <${tagName}> not found.`, "error");
+                  return;
+                }
+                let updated = prevBlock.replace(tagRegex, `$1${newVal}$2`);
+                updated = updateBlockTimestamp(updated, now);
+
+                decryptedBlocks[blockIndex] = updated;
+                const saved = await persistAllBlocksToDrive(`Updated <${tagName}>.`);
+                if (saved) {
+                  handleSearch();
+                } else {
+                  decryptedBlocks[blockIndex] = prevBlock;
+                }
+              };
+              fieldDiv.appendChild(saveBtn);
+            }
+          }));
+
+          // Delete (soft-delete tag in place)
+          menu.appendChild(makeMenuItem('Delete', async () => {
+            if (!ensureEditableSource()) return;
+            const prevBlock = decryptedBlocks[blockIndex];
+            const cleanTag = tagName.replace(/^Deleted\d*/i, '');
+            const existingMatches = [...prevBlock.matchAll(new RegExp(`Deleted(\\d*)${escapeRegExp(cleanTag)}`, 'gi'))];
+            let maxNum = 0;
+            for (const m of existingMatches) {
+              const num = m[1] === '' ? 1 : parseInt(m[1], 10);
+              if (!Number.isNaN(num) && num > maxNum) maxNum = num;
+            }
+            const nextDeletedTag = `Deleted${maxNum + 1}${cleanTag}`;
+            const now = formatTimestamp();
+
+            const fieldRegex = new RegExp(`<${escapeRegExp(tagName)}>([\\s\\S]*?)<\\/${escapeRegExp(tagName)}>`);
+            if (!fieldRegex.test(prevBlock)) {
+              showToast(`Tag <${tagName}> not found.`, "error");
+              return;
+            }
+            let updated = prevBlock.replace(fieldRegex, `<${nextDeletedTag}>$1</${nextDeletedTag}>`);
+            updated = updateBlockTimestamp(updated, now);
+
+            decryptedBlocks[blockIndex] = updated;
+            const saved = await persistAllBlocksToDrive(`Soft-deleted <${tagName}> to <${nextDeletedTag}>.`);
+            if (saved) {
+              handleSearch();
+            } else {
+              decryptedBlocks[blockIndex] = prevBlock;
+            }
+          }));
+
+          // Add Tag
+          menu.appendChild(makeMenuItem('Add Tag', () => {
+            if (!ensureEditableSource()) return;
+            if (cont.querySelector('.add-tag-panel')) return;
+
+            const panel = document.createElement('div');
+            panel.className = 'add-tag-panel';
+
+            const tagNameInput = document.createElement('input');
+            tagNameInput.type = 'text';
+            tagNameInput.placeholder = 'NewTagName (e.g. RecoveryEmail)';
+
+            const tagValInput = document.createElement('input');
+            tagValInput.type = 'text';
+            tagValInput.placeholder = 'Value';
+
+            const addSaveBtn = document.createElement('button');
+            addSaveBtn.type = 'button';
+            addSaveBtn.className = 'btn btn-success btn-sm';
+            addSaveBtn.textContent = 'Save Tag';
+            addSaveBtn.onclick = async () => {
+              const newTag = tagNameInput.value.trim().replace(/[^A-Za-z0-9_-]/g, '');
+              if (!newTag) {
+                showToast("Enter a valid tag name.", "error");
+                return;
+              }
+              const newVal = tagValInput.value;
+              const now = formatTimestamp();
+              const prevBlock = decryptedBlocks[blockIndex];
+              const rootTag = getRootTagName(prevBlock);
+              const closeTagRegex = new RegExp(`</${escapeRegExp(rootTag)}>\\s*$`, 'i');
+              if (!closeTagRegex.test(prevBlock)) {
+                showToast("Closing root tag not found.", "error");
+                return;
+              }
+              let updated = prevBlock.replace(closeTagRegex, `<${newTag}>${newVal}</${newTag}></${rootTag}>`);
+              updated = updateBlockTimestamp(updated, now);
+
+              decryptedBlocks[blockIndex] = updated;
+              const saved = await persistAllBlocksToDrive(`Added <${newTag}>.`);
+              if (saved) {
+                handleSearch();
+              } else {
+                decryptedBlocks[blockIndex] = prevBlock;
+              }
+            };
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-secondary btn-sm';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.onclick = () => panel.remove();
+
+            panel.appendChild(tagNameInput);
+            panel.appendChild(tagValInput);
+            panel.appendChild(addSaveBtn);
+            panel.appendChild(cancelBtn);
+            fieldDiv.insertAdjacentElement('afterend', panel);
+            tagNameInput.focus();
+          }));
+
+          plusBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            if (openDropdownMenu && openDropdownMenu !== menu) {
+              openDropdownMenu.style.display = 'none';
+            }
+            const willOpen = menu.style.display !== 'block';
+            menu.style.display = willOpen ? 'block' : 'none';
+            openDropdownMenu = willOpen ? menu : null;
+          };
+
+          plusWrap.appendChild(plusBtn);
+          plusWrap.appendChild(menu);
+
+          fieldDiv.appendChild(label);
+          fieldDiv.appendChild(input);
+          fieldDiv.appendChild(copyBtn);
+          fieldDiv.appendChild(plusWrap);
+          cont.appendChild(fieldDiv);
+        });
+
+        // XML field
+        const xmlFieldDiv = document.createElement('div');
+        xmlFieldDiv.className = 'result-field';
+
+        const xmlLabel = document.createElement('small');
+        xmlLabel.textContent = 'XML:';
+        xmlLabel.style.fontWeight = '600';
+        xmlLabel.style.marginRight = '8px';
+        xmlLabel.style.flexShrink = '0';
+        xmlFieldDiv.appendChild(xmlLabel);
+
+        const xmlArea = document.createElement('textarea');
+        xmlArea.readOnly = true;
+        xmlArea.className = 'form-control';
+        xmlArea.style.flex = '1';
+        xmlArea.style.minWidth = '200px';
+        xmlArea.style.margin = '0';
+        xmlArea.style.boxSizing = 'border-box';
+        xmlArea.style.resize = 'vertical';
+        xmlArea.style.height = '72px';
+        xmlArea.style.whiteSpace = 'pre-wrap';
+        xmlArea.value = block.trim();
+        xmlArea.dataset.realValue = block.trim();
+        xmlFieldDiv.appendChild(xmlArea);
+
+        const xmlCopyBtn = document.createElement('button');
+        xmlCopyBtn.type = 'button';
+        xmlCopyBtn.className = 'btn btn-outline-secondary btn-sm copy-btn';
+        xmlCopyBtn.style.marginLeft = '8px';
+        xmlCopyBtn.innerHTML = 'Copy';
+        xmlCopyBtn.addEventListener('click', () => {
+          const txt = xmlArea.dataset.realValue || xmlArea.value;
+          navigator.clipboard.writeText(txt).then(() => {
+            showToast('XML copied to clipboard.', 'success');
+          }).catch(() => {
+            showToast('Copy failed.', 'error');
+          });
+        });
+
+        xmlFieldDiv.appendChild(xmlCopyBtn);
+        cont.appendChild(xmlFieldDiv);
+        resultsDiv.appendChild(cont);
+      });
+    }
+
+    document.getElementById('decomCheckbox').addEventListener('change', () => {
+      if (document.getElementById('searchInput').value.trim()) {
+        handleSearch();
+      }
+    });
+
+    // === Retrieve All ===
+    function retrieveAll() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('searchResults').innerHTML = '';
+      const area = document.getElementById('allDecrypted');
+      area.style.display = 'block';
+      area.value = decryptedBlocks.join('\n');
+
+      document.getElementById('textarea1-buttons').style.display = 'flex';
+      document.getElementById('encryptedOutput').style.display = 'none';
+      document.getElementById('textarea2-buttons').style.display = 'none';
+    }
+
+    // === Encrypt textarea using base.js ===
+    function encryptTextareaContent() {
+      const pwdRaw = activeRawPass || document.getElementById('aesPassword').value.trim();
+      if (!pwdRaw) { alert("Enter AES password to encrypt."); return; }
+      const plainText = document.getElementById('allDecrypted').value;
+      if (!plainText) { alert("Textarea is empty."); return; }
+      try {
+        const encrypted = base.encryptText(plainText, pwdRaw, true);
+        const encArea = document.getElementById('encryptedOutput');
+        encArea.value = encrypted;
+        encArea.style.display = 'block';
+        document.getElementById('textarea2-buttons').style.display = 'flex';
+      } catch {
+        alert("Encryption failed.");
+      }
+    }
+
+    // === Copy and Save utilities ===
+    function copyTextareaContent(id) {
+      const area = document.getElementById(id);
+      if (!area.value) { alert("Nothing to copy."); return; }
+      navigator.clipboard.writeText(area.value).then(() => alert("Copied."))
+        .catch(() => alert("Copy failed."));
+    }
+
+    function saveTextareaContent(id) {
+      const area = document.getElementById(id);
+      if (!area.value) { alert("Nothing to save."); return; }
+      const blob = new Blob([area.value], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = id === 'allDecrypted' ? 'decrypted.txt' : 'encrypted.txt';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 0);
+    }
+
+    // === AES Password debounced auto-load + Enter + post-PIN unlock ===
+    let aesTimeout;
+    const aesInput = document.getElementById('aesPassword');
+    const loadBtn = document.getElementById('loadEncryptedBtn');
+
+    function tryAESLoad() {
+      if (isLoading || loadBtn.disabled) return;
+      const val = aesInput.value.trim();
+      if (!val) return;
+      clearTimeout(aesTimeout);
+      loadEncryptedData();
+    }
+
+    aesInput.addEventListener('input', () => {
+      clearTimeout(aesTimeout);
+      aesTimeout = setTimeout(tryAESLoad, 250);
+    });
+
+    aesInput.addEventListener('keypress', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        tryAESLoad();
+      }
+    });
+
+    // Initialize PIN modal
+    setupPINModal({
+      pinInputId: 'pinInput',
+      keyInputId: 'pinKeyInput',
+      modalId: 'pinModal',
+      pinSubmitId: 'pinSubmit',
+      errorId: 'pinError',
+      autoUnlock: true
+    });
+
+    // Auto-load after PIN unlock if #aesPassword already has a value
+    const pinModalEl = document.getElementById('pinModal');
+    if (pinModalEl) {
+      const observer = new MutationObserver(() => {
+        if (pinModalEl.style.display === 'none' && aesInput.value.trim() && !isLoading && !loadBtn.disabled) {
+          setTimeout(tryAESLoad, 50);
+        }
+      });
+      observer.observe(pinModalEl, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    // Setup file upload button
+    setupUploadButton('pinKeyUploadBtn', 'pinKeyInput');
+
+    // Setup fetch button
+    setupFetchButton('fetchDropboxBtn', 'pinKeyInput', showToast);
+  </script>
+
+  <div id="toastContainer"></div>
+</body>
+</html>
