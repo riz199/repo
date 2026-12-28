@@ -255,7 +255,6 @@
       white-space: nowrap;
     }
 
-    /* Copy button hover */
     .btn-copy-sleek {
       background-color: #6c757d !important;
       border-color: #6c757d !important;
@@ -268,7 +267,6 @@
       color: #fff !important;
     }
 
-    /* Sleek action colors + hover states */
     .btn-sleek-save { background-color: #28a745 !important; color: #fff !important; }
     .btn-sleek-save:hover { background-color: #218838 !important; }
     .btn-sleek-confirm { background-color: #ffc107 !important; color: #212529 !important; font-weight: 600; }
@@ -284,7 +282,6 @@
     .btn-sleek-move { background-color: #495057 !important; color: #fff !important; }
     .btn-sleek-move:hover { background-color: #343a40 !important; }
 
-    /* Inline Add Tag Editor */
     .inline-add-row {
       display: flex;
       align-items: center;
@@ -315,13 +312,31 @@
       margin: 0 !important;
     }
 
-    /* New Record Form Card */
     .new-record-card {
       border: 2px solid #0d6efd;
       border-radius: 10px;
       background: #f8fbff;
       padding: 14px;
       margin-bottom: 14px;
+    }
+    .new-record-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .new-record-header-actions {
+      display: inline-flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .new-record-header-actions button {
+      height: 30px !important;
+      padding: 2px 10px !important;
+      font-size: 0.78rem !important;
+      margin: 0 !important;
+      line-height: 1 !important;
     }
     .new-record-row {
       display: flex;
@@ -331,6 +346,7 @@
     }
     .new-record-row input.nr-tag { flex: 1; min-width: 110px; height: 34px !important; font-weight: 600; }
     .new-record-row input.nr-val { flex: 2; min-width: 140px; height: 34px !important; }
+    .new-record-row textarea.nr-val { flex: 2; min-width: 140px; min-height: 100px; height: 120px; resize: vertical; }
     .new-record-row button { height: 34px !important; padding: 0 8px !important; margin: 0 !important; }
 
     #decomWrapper {
@@ -370,7 +386,6 @@
       .card-header-actions button { width: auto !important; }
     }
 
-    /* PIN Modal */
     .pin-modal {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -471,10 +486,10 @@
 
   <hr>
 
-  <label>Fuzzy Search by Account Label:</label>
+  <label id="searchLabel" style="display:none;">Fuzzy Search by Account Label:</label>
   <div class="search-row">
-    <input type="text" id="searchInput" placeholder="Search 'john bank', etc." oninput="handleSearch()" class="form-control">
-    <button onclick="retrieveAll()">📜 Retrieve All</button>
+    <input type="text" id="searchInput" placeholder="Search 'john bank', etc." oninput="handleSearch()" class="form-control" style="display:none;">
+    <button id="retrieveAllBtn" onclick="retrieveAll()" style="display:none;">📜 Retrieve All</button>
     <button id="newRecordBtn" onclick="toggleNewRecordForm()" style="background-color:#198754; display:none;">➕ New Record</button>
   </div>
 
@@ -514,6 +529,7 @@
     let activeEndpointUrl = '';
     let activeSourceType = 'readonly';
     let hadUndecryptedBlocks = false;
+    let autoLoadTimer = null;
 
     function formatNowTimestamp() {
       const d = new Date();
@@ -531,14 +547,15 @@
     }
 
     function isDeletedBlock(blockXml) {
-      const root = getRootTagName(blockXml);
-      if (/^Deleted\d*ACTDET$/i.test(root) || /ACTDET-DELETED/i.test(root)) return true;
-      if (/<Availability>\s*Deleted\s*<\/Availability>/i.test(blockXml)) return true;
-      return false;
+      return /<Availability>\s*Deleted\s*<\/Availability>/i.test(blockXml);
     }
 
     function isFreeAreaTag(tag) {
       return /^FreeArea$/i.test(tag.trim());
+    }
+
+    function isDeletedFieldTag(tag) {
+      return /^Deleted/i.test(tag.trim());
     }
 
     function extractRawFreeArea(blockXml) {
@@ -546,16 +563,38 @@
       return m ? m[1] : null;
     }
 
+    function orderFieldsForBlock(fields) {
+      const normal = [];
+      let dateUpdated = null;
+      let freeArea = null;
+      const deletedTags = [];
+
+      for (const f of fields) {
+        if (/^DateUpdated$/i.test(f.tag)) dateUpdated = f;
+        else if (isFreeAreaTag(f.tag)) freeArea = f;
+        else if (isDeletedFieldTag(f.tag)) deletedTags.push(f);
+        else normal.push(f);
+      }
+
+      const out = [...normal];
+      if (dateUpdated) out.push(dateUpdated);
+      if (freeArea) out.push(freeArea);
+      out.push(...deletedTags);
+      return out;
+    }
+
     function updateDateUpdatedTag(xml, timestamp) {
-      if (/<DateUpdated>[\s\S]*?<\/DateUpdated>/i.test(xml)) {
-        return xml.replace(/<DateUpdated>[\s\S]*?<\/DateUpdated>/i, `<DateUpdated>${timestamp}</DateUpdated>`);
-      }
-      const root = getRootTagName(xml);
-      const closeRe = new RegExp(`</${escapeRegExp(root)}>`, 'i');
-      if (closeRe.test(xml)) {
-        return xml.replace(closeRe, `  <DateUpdated>${timestamp}</DateUpdated>\n</${root}>`);
-      }
-      return xml + `\n<DateUpdated>${timestamp}</DateUpdated>`;
+      const fields = parseXmlFields(xml);
+      let found = false;
+      const nextFields = fields.map(f => {
+        if (/^DateUpdated$/i.test(f.tag)) {
+          found = true;
+          return { tag: f.tag, value: timestamp };
+        }
+        return f;
+      });
+      if (!found) nextFields.push({ tag: 'DateUpdated', value: timestamp });
+      return buildBlockXml(getRootTagName(xml), nextFields);
     }
 
     function getNextRecNo() {
@@ -573,29 +612,45 @@
       return String(maxNum + 1).padStart(padLen, '0');
     }
 
+    function getLatestRecNoValue() {
+      let maxNum = 0;
+      let latestStr = '0000';
+      for (const block of decryptedBlocks) {
+        const m = block.match(/<RecNo>\s*(\d+)\s*<\/RecNo>/i);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (!isNaN(n) && n >= maxNum) {
+            maxNum = n;
+            latestStr = m[1];
+          }
+        }
+      }
+      return latestStr;
+    }
+
     function getNextDeletedTagName(blockXml, baseTag) {
       const escaped = escapeRegExp(baseTag);
-      const reNew = new RegExp(`<Deleted${escaped}-(\\d+)>`, 'gi');
-      const reOld = new RegExp(`<Deleted(\\d*)${escaped}>`, 'gi');
+      const reNew = new RegExp(`<Deleted(\\d+)${escaped}>`, 'gi');
+      const reDash = new RegExp(`<Deleted${escaped}-(\\d+)>`, 'gi');
+      const reOld = new RegExp(`<Deleted${escaped}>`, 'gi');
       let maxN = 0;
       let m;
       while ((m = reNew.exec(blockXml)) !== null) {
         const n = parseInt(m[1], 10);
         if (n > maxN) maxN = n;
       }
-      while ((m = reOld.exec(blockXml)) !== null) {
-        const n = m[1] ? parseInt(m[1], 10) : 1;
+      while ((m = reDash.exec(blockXml)) !== null) {
+        const n = parseInt(m[1], 10);
         if (n > maxN) maxN = n;
       }
-      return `Deleted${baseTag}-${maxN + 1}`;
+      if (maxN === 0 && reOld.test(blockXml)) maxN = 1;
+      return `Deleted${maxN + 1}${baseTag}`;
     }
 
-    // Resilient field parser: handles raw FreeArea (matrices/tabs/symbols) + malformed XML
     function parseXmlFields(blockXml) {
       const root = getRootTagName(blockXml);
       const rawFreeArea = extractRawFreeArea(blockXml);
 
-      // Strip FreeArea before XML parsing so raw matrices/symbols never fail DOMParser
       const sanitizedBlock = rawFreeArea !== null
         ? blockXml.replace(/<FreeArea(?:\s[^>]*)?>[\s\S]*?<\/FreeArea>/i, '<FreeArea></FreeArea>')
         : blockXml;
@@ -630,7 +685,6 @@
 
       if (parsedByDom && fields.length > 0) return fields;
 
-      // Line/tag-aware fallback for raw or partially malformed blocks
       const innerMatch = sanitizedBlock.match(new RegExp(`<${escapeRegExp(root)}[^>]*>([\\s\\S]*?)</${escapeRegExp(root)}>`, 'i'));
       const inner = innerMatch ? innerMatch[1] : sanitizedBlock;
       const re = /<([A-Za-z0-9_.-]+)>([\s\S]*?)<\/\1>/g;
@@ -650,10 +704,9 @@
     }
 
     function buildBlockXml(rootTag, fields) {
+      const ordered = orderFieldsForBlock(fields);
       const lines = [`<${rootTag}>`];
-      for (const f of fields) {
-        lines.push(`  <${f.tag}>${f.value}</${f.tag}>`);
-      }
+      for (const f of ordered) lines.push(`  <${f.tag}>${f.value}</${f.tag}>`);
       lines.push(`</${rootTag}>`);
       return lines.join('\n');
     }
@@ -706,6 +759,7 @@
         activeSourceType = 'readonly';
         activeEndpointUrl = '';
         showToast("Local file loaded (read-only mode).", "info");
+        scheduleAutoLoad();
       };
       reader.readAsText(file);
     });
@@ -736,9 +790,7 @@
     function splitDecryptedBlocks(decText) {
       const blockRe = /(<(?:Deleted\d*)?ACTDET(?:-DELETED)?[\s\S]*?<\/(?:Deleted\d*)?ACTDET(?:-DELETED)?>)/gi;
       const matches = [...decText.matchAll(blockRe)];
-      if (matches.length) {
-        return matches.map(m => m[1].trim()).filter(Boolean);
-      }
+      if (matches.length) return matches.map(m => m[1].trim()).filter(Boolean);
       const parts = decText.split(/(<(?:Deleted\d*)?ACTDET(?:-DELETED)?>)/i);
       const out = [];
       let buffer = '';
@@ -746,20 +798,22 @@
         if (/^<(?:Deleted\d*)?ACTDET(?:-DELETED)?>$/i.test(part)) {
           if (buffer.trim()) out.push(buffer.trim());
           buffer = part;
-        } else {
-          buffer += part;
-        }
+        } else buffer += part;
       }
       if (buffer.trim()) out.push(buffer.trim());
       return out;
     }
 
-    async function loadEncryptedData() {
+    async function loadEncryptedData(isAuto = false) {
+      const loadBtn = document.getElementById('loadEncryptedBtn');
+      if (loadBtn.disabled) return;
       const aesPasswordInput = document.getElementById('aesPassword').value.trim();
-      if (!aesPasswordInput) { showToast("Enter AES password.", "error"); return; }
+      if (!aesPasswordInput) {
+        if (!isAuto) showToast("Enter AES password.", "error");
+        return;
+      }
 
       const rawPass = PREFIXS + aesPasswordInput + POSTFIXS;
-      const loadBtn = document.getElementById('loadEncryptedBtn');
       const resetBtn = document.getElementById('resetBtn');
       let content = encryptedContent;
 
@@ -780,7 +834,7 @@
               if (!decryptedLink) throw new Error("Invalid password or link.");
               finalLink = decryptedLink;
             } catch {
-              showToast("Invalid password or link.", "error");
+              if (!isAuto) showToast("Invalid password or link.", "error");
               return;
             }
           } else {
@@ -800,7 +854,7 @@
 
         const base64Matches = [...content.matchAll(/U2FsdGVkX1[\s\S]+?(?=U2FsdGVkX1|$)/g)];
         if (!base64Matches.length) {
-          showToast("No valid Base64 blocks found.", "error");
+          if (!isAuto) showToast("No valid Base64 blocks found.", "error");
           return;
         }
 
@@ -822,7 +876,7 @@
         }
 
         if (!decryptedBlocks.length) {
-          showToast("Decryption failed — no valid entries.", "error");
+          if (!isAuto) showToast("Decryption failed — no valid entries.", "error");
           return;
         }
 
@@ -853,15 +907,32 @@
 
         resetBtn.style.display = 'inline-block';
         document.getElementById('decomWrapper').style.display = 'inline-flex';
+        document.getElementById('searchLabel').style.display = 'block';
+        document.getElementById('searchInput').style.display = 'block';
+        document.getElementById('retrieveAllBtn').style.display = 'inline-block';
         document.getElementById('newRecordBtn').style.display = 'inline-block';
       } catch (err) {
         console.error("Decryption failed:", err);
-        showToast("Decryption failed.", "error");
+        if (!isAuto) showToast("Decryption failed.", "error");
         decryptedBlocks = [];
       }
     }
 
+    function scheduleAutoLoad() {
+      clearTimeout(autoLoadTimer);
+      autoLoadTimer = setTimeout(() => {
+        const pwd = document.getElementById('aesPassword').value.trim();
+        const hasSource = encryptedContent ||
+          document.getElementById('linkInput').value.trim() ||
+          document.getElementById('encryptedLinkSelector').value.trim();
+        if (pwd.length >= 4 && hasSource) {
+          loadEncryptedData(true);
+        }
+      }, 450);
+    }
+
     function resetAll() {
+      clearTimeout(autoLoadTimer);
       decryptedBlocks = [];
       activeRawPass = '';
       activeEndpointUrl = '';
@@ -893,6 +964,9 @@
       document.getElementById('resetBtn').style.display = 'none';
       document.getElementById('decomCheckbox').checked = false;
       document.getElementById('decomWrapper').style.display = 'none';
+      document.getElementById('searchLabel').style.display = 'none';
+      document.getElementById('searchInput').style.display = 'none';
+      document.getElementById('retrieveAllBtn').style.display = 'none';
       document.getElementById('newRecordBtn').style.display = 'none';
 
       document.getElementById('fileInput').style.display = 'block';
@@ -911,20 +985,87 @@
       const now = formatNowTimestamp();
       const nextRec = getNextRecNo();
       const defaults = [
-        ['Owner', ''], ['RecNo', nextRec], ['Category', ''], ['AccountLabel', ''],['Link', ''],
+        ['Owner', ''], ['RecNo', nextRec], ['Category', ''], ['AccountLabel', ''],
         ['Username', ''], ['Password', ''], ['PasswordCode', ''], ['Email', ''],
         ['Phone', ''], ['DateAdded', now], ['DateUpdated', now]
       ];
 
       const card = document.createElement('div');
       card.className = 'new-record-card';
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'new-record-header';
       const title = document.createElement('h5');
       title.textContent = 'New Record';
-      title.style.marginBottom = '10px';
-      card.appendChild(title);
+      title.style.margin = '0';
+
+      const headerActions = document.createElement('div');
+      headerActions.className = 'new-record-header-actions';
 
       const rowsDiv = document.createElement('div');
-      defaults.forEach(([t, v]) => rowsDiv.appendChild(createNewRecordRow(t, v)));
+      defaults.forEach(([t, v]) => rowsDiv.appendChild(createNewRecordRow(t, v, rowsDiv)));
+
+      const handleSaveRecord = async () => {
+        const fields = [];
+        rowsDiv.querySelectorAll('.new-record-row').forEach(r => {
+          const tag = r.querySelector('.nr-tag').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+          const val = r.querySelector('.nr-val').value;
+          if (tag) fields.push({ tag, value: val });
+        });
+        if (!fields.length) { showToast("Add at least one tag.", "error"); return; }
+
+        const recField = fields.find(f => f.tag.toLowerCase() === 'recno');
+        const latestRec = getLatestRecNoValue();
+        if (!recField || !recField.value.trim()) {
+          showToast(`Missing RecNo tag. Latest RecNo is ${latestRec}.`, "error");
+          return;
+        }
+        const recValTrim = recField.value.trim();
+        const isDuplicateRec = decryptedBlocks.some(block => {
+          const m = block.match(/<RecNo>\s*([^<]+?)\s*<\/RecNo>/i);
+          return m && m[1].trim().toLowerCase() === recValTrim.toLowerCase();
+        });
+        if (isDuplicateRec) {
+          showToast(`Duplicate RecNo "${recValTrim}". Latest RecNo is ${latestRec}.`, "error");
+          return;
+        }
+
+        const newBlock = buildBlockXml('ACTDET', fields);
+        decryptedBlocks.push(newBlock);
+        const ok = await saveAllToBackend();
+        if (ok) {
+          container.innerHTML = '';
+          const labelField = fields.find(f => f.tag.toLowerCase() === 'accountlabel');
+          if (labelField && labelField.value) document.getElementById('searchInput').value = labelField.value;
+          handleSearch();
+          const alreadyThere = decryptedBlocks.filter(b => {
+            const lm = b.match(/<AccountLabel>([\s\S]*?)<\/AccountLabel>/i);
+            const rm = b.match(/<RecNo>\s*([^<]+?)\s*<\/RecNo>/i);
+            const sameLabel = labelField && labelField.value && lm && lm[1].trim().toLowerCase() === labelField.value.trim().toLowerCase();
+            const sameRec = rm && rm[1].trim().toLowerCase() === recValTrim.toLowerCase();
+            return sameLabel || sameRec;
+          }).length > 1;
+          if (alreadyThere) showToast("Already there: matching record found in search results.", "info");
+        } else {
+          decryptedBlocks.pop();
+        }
+      };
+
+      const handleCancelRecord = () => { container.innerHTML = ''; };
+
+      const topSaveBtn = document.createElement('button');
+      topSaveBtn.className = 'btn-sleek-save';
+      topSaveBtn.textContent = 'Save Record';
+      topSaveBtn.onclick = handleSaveRecord;
+
+      const topCancelBtn = document.createElement('button');
+      topCancelBtn.className = 'btn-sleek-cancel';
+      topCancelBtn.textContent = 'Cancel';
+      topCancelBtn.onclick = handleCancelRecord;
+
+      headerActions.append(topSaveBtn, topCancelBtn);
+      headerRow.append(title, headerActions);
+      card.appendChild(headerRow);
       card.appendChild(rowsDiv);
 
       const btnBar = document.createElement('div');
@@ -935,60 +1076,93 @@
       const addRowBtn = document.createElement('button');
       addRowBtn.className = 'btn-sleek-add';
       addRowBtn.textContent = '+ Field';
-      addRowBtn.onclick = () => rowsDiv.appendChild(createNewRecordRow('', ''));
+      addRowBtn.onclick = () => rowsDiv.appendChild(createNewRecordRow('', '', rowsDiv));
+
+      const addFreeAreaBtn = document.createElement('button');
+      addFreeAreaBtn.className = 'btn-sleek-add';
+      addFreeAreaBtn.textContent = '+ FreeArea';
+      addFreeAreaBtn.onclick = () => {
+        const hasFreeArea = Array.from(rowsDiv.querySelectorAll('.nr-tag'))
+          .some(inp => isFreeAreaTag(inp.value.trim()));
+        if (hasFreeArea) {
+          showToast('FreeArea is already there.', 'error');
+          return;
+        }
+        rowsDiv.appendChild(createNewRecordRow('FreeArea', '', rowsDiv));
+      };
 
       const saveBtn = document.createElement('button');
       saveBtn.className = 'btn-sleek-save';
       saveBtn.textContent = 'Save Record';
-      saveBtn.onclick = async () => {
-        const fields = [];
-        rowsDiv.querySelectorAll('.new-record-row').forEach(r => {
-          const tag = r.querySelector('.nr-tag').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
-          const val = r.querySelector('.nr-val').value;
-          if (tag) fields.push({ tag, value: val });
-        });
-        if (!fields.length) { showToast("Add at least one tag.", "error"); return; }
-        const newBlock = buildBlockXml('ACTDET', fields);
-        decryptedBlocks.push(newBlock);
-        const ok = await saveAllToBackend();
-        if (ok) {
-          container.innerHTML = '';
-          const labelField = fields.find(f => f.tag.toLowerCase() === 'accountlabel');
-          if (labelField && labelField.value) document.getElementById('searchInput').value = labelField.value;
-          handleSearch();
-        } else {
-          decryptedBlocks.pop();
-        }
-      };
+      saveBtn.onclick = handleSaveRecord;
 
       const cancelBtn = document.createElement('button');
       cancelBtn.className = 'btn-sleek-cancel';
       cancelBtn.textContent = 'Cancel';
-      cancelBtn.onclick = () => { container.innerHTML = ''; };
+      cancelBtn.onclick = handleCancelRecord;
 
-      btnBar.append(saveBtn, addRowBtn, cancelBtn);
+      btnBar.append(saveBtn, addRowBtn, addFreeAreaBtn, cancelBtn);
       card.appendChild(btnBar);
       container.appendChild(card);
     }
 
-    function createNewRecordRow(tag, val) {
+    function createNewRecordRow(tag, val, rowsDiv) {
       const row = document.createElement('div');
       row.className = 'new-record-row';
+      if (isFreeAreaTag(tag)) row.classList.add('multiline-row');
+
       const tInput = document.createElement('input');
       tInput.type = 'text';
       tInput.className = 'form-control nr-tag';
       tInput.placeholder = 'TagName';
       tInput.value = tag;
-      const vInput = document.createElement('input');
-      vInput.type = 'text';
-      vInput.className = 'form-control nr-val';
-      vInput.placeholder = 'Value';
-      vInput.value = val;
+
+      let vInput;
+      if (isFreeAreaTag(tag)) {
+        vInput = document.createElement('textarea');
+        vInput.className = 'form-control nr-val field-textarea freearea-box';
+        vInput.placeholder = 'Value';
+        vInput.value = val;
+      } else {
+        vInput = document.createElement('input');
+        vInput.type = 'text';
+        vInput.className = 'form-control nr-val';
+        vInput.placeholder = 'Value';
+        vInput.value = val;
+      }
+
+      const moveUpBtn = document.createElement('button');
+      moveUpBtn.className = 'btn-sleek-move';
+      moveUpBtn.textContent = '↑';
+      moveUpBtn.title = 'Move up';
+      moveUpBtn.onclick = () => {
+        if (row.previousElementSibling && rowsDiv) rowsDiv.insertBefore(row, row.previousElementSibling);
+      };
+
+      const moveDownBtn = document.createElement('button');
+      moveDownBtn.className = 'btn-sleek-move';
+      moveDownBtn.textContent = '↓';
+      moveDownBtn.title = 'Move down';
+      moveDownBtn.onclick = () => {
+        if (row.nextElementSibling && rowsDiv) rowsDiv.insertBefore(row, row.nextElementSibling);
+      };
+
+      const addBelowBtn = document.createElement('button');
+      addBelowBtn.className = 'btn-sleek-add';
+      addBelowBtn.textContent = '+';
+      addBelowBtn.title = 'Add tag below';
+      addBelowBtn.onclick = () => {
+        const newRow = createNewRecordRow('', '', rowsDiv);
+        if (row.nextSibling && rowsDiv) rowsDiv.insertBefore(newRow, row.nextSibling);
+        else if (rowsDiv) rowsDiv.appendChild(newRow);
+      };
+
       const rmBtn = document.createElement('button');
       rmBtn.className = 'btn-sleek-delete';
       rmBtn.textContent = '×';
       rmBtn.onclick = () => row.remove();
-      row.append(tInput, vInput, rmBtn);
+
+      row.append(tInput, vInput, moveUpBtn, moveDownBtn, addBelowBtn, rmBtn);
       return row;
     }
 
@@ -1008,11 +1182,14 @@
 
       decryptedBlocks.forEach((block, blockIndex) => {
         const deleted = isDeletedBlock(block);
-        if (!includeDecom && (deleted || /decom/i.test(block))) return;
+        if (!includeDecom && deleted) return;
         const m = block.match(/<AccountLabel>([\s\S]*?)<\/AccountLabel>/i);
-        if (!m) return;
-        const labelWords = m[1].toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim().split(/\s+/);
-        if (!q.every(term => labelWords.some(w => w.includes(term)))) return;
+        const recMatch = block.match(/<RecNo>\s*([^<]+?)\s*<\/RecNo>/i);
+        const labelText = m ? m[1].toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') : '';
+        const recText = recMatch ? recMatch[1].toLowerCase() : '';
+        const hayWords = `${labelText} ${recText}`.trim().split(/\s+/).filter(Boolean);
+        if (!hayWords.length) return;
+        if (!q.every(term => hayWords.some(w => w.includes(term)))) return;
         resultsDiv.appendChild(renderCard(blockIndex, false));
       });
     }
@@ -1041,21 +1218,78 @@
       cont.className = 'result-card' + (deleted ? ' deleted-card' : '');
 
       const activeFieldEditors = new Map();
+      const pendingTagDeletes = new Set();
+      let hasPendingMoves = false;
+      let isEditAllMode = false;
       let xmlEditorState = null;
       let editAllBtnRef = null;
-      let editAllConfirm = false;
+      let saveAllConfirm = false;
+      let cancelEditAllBtnRef = null;
+      let cancelEditAllSure = false;
+      let cancelBtnSure = false;
+      let deleteMultipleBtnRef = null;
+      let deleteMultipleCancelBtnRef = null;
+      let deleteMultipleConfirm = false;
+      let cancelBtnRef = null;
 
-      const syncEditAllButton = () => {
-        if (!editAllBtnRef) return;
+      const isCardDirty = () => {
+        if (hasPendingMoves) return true;
+        for (const editor of activeFieldEditors.values()) {
+          if (editor.isDirty && editor.isDirty()) return true;
+        }
+        if (xmlEditorState && xmlEditorState.isDirty && xmlEditorState.isDirty()) return true;
+        return false;
+      };
+
+      const resetGlobalCancelSure = () => {
+        if (!isCardDirty()) {
+          cancelEditAllSure = false;
+          if (cancelEditAllBtnRef) {
+            cancelEditAllBtnRef.textContent = 'Cancel Edit All';
+            cancelEditAllBtnRef.className = 'btn-sleek-cancel';
+          }
+          cancelBtnSure = false;
+          if (cancelBtnRef) {
+            cancelBtnRef.textContent = 'Cancel';
+            cancelBtnRef.className = 'btn-sleek-cancel';
+          }
+        }
+      };
+
+      const resetDeleteMultipleConfirm = () => {
+        deleteMultipleConfirm = false;
+        if (deleteMultipleBtnRef) {
+          deleteMultipleBtnRef.textContent = 'Delete Multiple';
+          deleteMultipleBtnRef.className = 'btn-sleek-delete';
+        }
+        if (deleteMultipleCancelBtnRef) {
+          deleteMultipleCancelBtnRef.style.display = 'none';
+        }
+      };
+
+      const syncEditAllButtons = () => {
+        if (!editAllBtnRef || !cancelEditAllBtnRef) return;
         const editingCount = activeFieldEditors.size + (xmlEditorState ? 1 : 0);
-        if (editingCount > 0) {
-          editAllBtnRef.textContent = editAllConfirm ? 'Confirm Save All' : 'Save All';
-          editAllBtnRef.className = editAllConfirm ? 'btn-sleek-confirm' : 'btn-sleek-save';
+        const showSaveAll = isEditAllMode || editingCount > 1 || (hasPendingMoves && editingCount >= 1);
+        if (showSaveAll) {
+          cancelEditAllBtnRef.style.display = 'inline-block';
+          editAllBtnRef.style.display = 'inline-block';
+          editAllBtnRef.textContent = saveAllConfirm ? 'Confirm Save All' : 'Save All';
+          editAllBtnRef.className = saveAllConfirm ? 'btn-sleek-confirm' : 'btn-sleek-save';
         } else {
-          editAllConfirm = false;
+          saveAllConfirm = false;
+          cancelEditAllBtnRef.style.display = 'none';
+          editAllBtnRef.style.display = 'inline-block';
           editAllBtnRef.textContent = 'Edit All';
           editAllBtnRef.className = 'btn-sleek-edit';
         }
+      };
+
+      const syncDeleteMultipleButton = () => {
+        if (!deleteMultipleBtnRef) return;
+        const show = pendingTagDeletes.size > 1;
+        deleteMultipleBtnRef.style.display = show ? 'inline-block' : 'none';
+        if (!show) resetDeleteMultipleConfirm();
       };
 
       const headerRow = document.createElement('div');
@@ -1071,27 +1305,120 @@
         const editBtn = document.createElement('button');
         editBtn.className = 'btn-sleek-edit';
         editBtn.textContent = 'Edit';
-        editBtn.onclick = () => cont.replaceWith(renderCard(blockIndex, true));
-        headerActions.appendChild(editBtn);
+        let editConfirm = false;
+
+        const editCancelBtn = document.createElement('button');
+        editCancelBtn.className = 'btn-sleek-cancel';
+        editCancelBtn.textContent = 'Cancel';
+        editCancelBtn.style.display = 'none';
+        editCancelBtn.onclick = () => {
+          editConfirm = false;
+          editBtn.className = 'btn-sleek-edit';
+          editBtn.textContent = 'Edit';
+          editCancelBtn.style.display = 'none';
+        };
+
+        editBtn.onclick = () => {
+          if (!editConfirm) {
+            editConfirm = true;
+            editBtn.className = 'btn-sleek-confirm';
+            editBtn.textContent = 'Confirm';
+            editCancelBtn.style.display = 'inline-block';
+            return;
+          }
+          cont.replaceWith(renderCard(blockIndex, true));
+        };
+        headerActions.append(editBtn, editCancelBtn);
       } else {
+        const deleteMultipleBtn = document.createElement('button');
+        deleteMultipleBtn.className = 'btn-sleek-delete';
+        deleteMultipleBtn.textContent = 'Delete Multiple';
+        deleteMultipleBtn.style.display = 'none';
+        deleteMultipleBtnRef = deleteMultipleBtn;
+
+        const deleteMultipleCancelBtn = document.createElement('button');
+        deleteMultipleCancelBtn.className = 'btn-sleek-cancel';
+        deleteMultipleCancelBtn.textContent = 'Cancel';
+        deleteMultipleCancelBtn.style.display = 'none';
+        deleteMultipleCancelBtnRef = deleteMultipleCancelBtn;
+        deleteMultipleCancelBtn.onclick = resetDeleteMultipleConfirm;
+
+        deleteMultipleBtn.onclick = async () => {
+          if (pendingTagDeletes.size < 2) return;
+          if (!deleteMultipleConfirm) {
+            deleteMultipleConfirm = true;
+            deleteMultipleBtn.textContent = 'Confirm Multiple Delete';
+            deleteMultipleBtn.className = 'btn-sleek-confirm';
+            deleteMultipleCancelBtn.style.display = 'inline-block';
+            return;
+          }
+          const now = formatNowTimestamp();
+          let currentXml = decryptedBlocks[blockIndex];
+          let updatedFields = parseXmlFields(currentXml);
+          const indicesDesc = Array.from(pendingTagDeletes).sort((a, b) => b - a);
+          for (const idx of indicesDesc) {
+            if (!updatedFields[idx]) continue;
+            const removedTag = updatedFields[idx].tag;
+            const newTagName = getNextDeletedTagName(currentXml, removedTag);
+            const [removed] = updatedFields.splice(idx, 1);
+            removed.tag = newTagName;
+            updatedFields.push(removed);
+            currentXml = buildBlockXml(rootTag, updatedFields);
+          }
+          const updatedXml = updateDateUpdatedTag(currentXml, now);
+          const prev = decryptedBlocks[blockIndex];
+          decryptedBlocks[blockIndex] = updatedXml;
+          const ok = await saveAllToBackend();
+          if (ok) cont.replaceWith(renderCard(blockIndex, true));
+          else {
+            decryptedBlocks[blockIndex] = prev;
+            resetDeleteMultipleConfirm();
+          }
+        };
+
+        const fieldsContainer = document.createElement('div');
+        const fieldRowControllers = [];
+        let startXmlEditRef = null;
+
+        const cancelEditAllBtn = document.createElement('button');
+        cancelEditAllBtn.className = 'btn-sleek-cancel';
+        cancelEditAllBtn.textContent = 'Cancel Edit All';
+        cancelEditAllBtn.style.display = 'none';
+        cancelEditAllBtnRef = cancelEditAllBtn;
+        cancelEditAllBtn.onclick = () => {
+          if (isCardDirty() && !cancelEditAllSure) {
+            cancelEditAllSure = true;
+            cancelEditAllBtn.textContent = 'Sure';
+            cancelEditAllBtn.className = 'btn-sleek-confirm';
+            return;
+          }
+          cont.replaceWith(renderCard(blockIndex, true));
+        };
+
         const editAllBtn = document.createElement('button');
         editAllBtn.className = 'btn-sleek-edit';
         editAllBtn.textContent = 'Edit All';
         editAllBtnRef = editAllBtn;
-        const fieldRowControllers = [];
 
         editAllBtn.onclick = async () => {
           const editingCount = activeFieldEditors.size + (xmlEditorState ? 1 : 0);
-          if (editingCount === 0) {
+          const inSaveAllPhase = isEditAllMode || editingCount > 1 || (hasPendingMoves && editingCount >= 1);
+
+          if (!inSaveAllPhase) {
+            isEditAllMode = true;
+            saveAllConfirm = false;
             fieldRowControllers.forEach(ctrl => ctrl.startEdit());
-            syncEditAllButton();
+            if (startXmlEditRef) startXmlEditRef();
+            syncEditAllButtons();
             return;
           }
-          if (!editAllConfirm) {
-            editAllConfirm = true;
-            syncEditAllButton();
+
+          if (!saveAllConfirm) {
+            saveAllConfirm = true;
+            syncEditAllButtons();
             return;
           }
+
           const now = formatNowTimestamp();
           let nextBlockXml = decryptedBlocks[blockIndex];
           if (xmlEditorState) {
@@ -1099,11 +1426,21 @@
             if (!rawXml) { showToast("XML cannot be empty.", "error"); return; }
             nextBlockXml = updateDateUpdatedTag(rawXml, now);
           } else {
-            const updatedFields = parseXmlFields(nextBlockXml);
-            activeFieldEditors.forEach((editor, idx) => {
-              if (updatedFields[idx]) updatedFields[idx].value = editor.getValue();
+            const orderedFields = [];
+            const currentFields = parseXmlFields(decryptedBlocks[blockIndex]);
+            Array.from(fieldsContainer.querySelectorAll('.result-field[data-field-idx]')).forEach(rowEl => {
+              const origIdx = parseInt(rowEl.dataset.fieldIdx, 10);
+              const baseField = currentFields[origIdx];
+              if (!baseField) return;
+              const editor = activeFieldEditors.get(origIdx);
+              if (editor) {
+                const nextTag = editor.getTag ? editor.getTag() : baseField.tag;
+                orderedFields.push({ tag: nextTag || baseField.tag, value: editor.getValue() });
+              } else {
+                orderedFields.push(baseField);
+              }
             });
-            nextBlockXml = updateDateUpdatedTag(buildBlockXml(rootTag, updatedFields), now);
+            nextBlockXml = updateDateUpdatedTag(buildBlockXml(rootTag, orderedFields), now);
           }
           const prev = decryptedBlocks[blockIndex];
           decryptedBlocks[blockIndex] = nextBlockXml;
@@ -1111,51 +1448,72 @@
           if (ok) cont.replaceWith(renderCard(blockIndex, true));
           else {
             decryptedBlocks[blockIndex] = prev;
-            editAllConfirm = false;
-            syncEditAllButton();
-          }
-        };
-
-        const delCardBtn = document.createElement('button');
-        delCardBtn.className = 'btn-sleek-delete';
-        delCardBtn.textContent = 'Delete Card';
-        let delConfirm = false;
-        delCardBtn.onclick = async () => {
-          if (!delConfirm) {
-            delConfirm = true;
-            delCardBtn.className = 'btn-sleek-confirm';
-            delCardBtn.textContent = 'Confirm';
-            return;
-          }
-          const now = formatNowTimestamp();
-          const newFields = fields.filter(f => f.tag.toLowerCase() !== 'availability');
-          const availEntry = { tag: 'Availability', value: 'Deleted' };
-          const freeIdx = newFields.findIndex(f => /^(FreeArea|textarea)$/i.test(f.tag));
-          if (freeIdx !== -1) newFields.splice(freeIdx, 0, availEntry);
-          else newFields.push(availEntry);
-          const updated = updateDateUpdatedTag(buildBlockXml('ACTDET-DELETED', newFields), now);
-          const prev = decryptedBlocks[blockIndex];
-          decryptedBlocks[blockIndex] = updated;
-          const ok = await saveAllToBackend();
-          if (ok) handleSearch();
-          else {
-            decryptedBlocks[blockIndex] = prev;
-            delConfirm = false;
-            delCardBtn.className = 'btn-sleek-delete';
-            delCardBtn.textContent = 'Delete Card';
+            saveAllConfirm = false;
+            syncEditAllButtons();
           }
         };
 
         const cancelBtn = document.createElement('button');
         cancelBtn.className = 'btn-sleek-cancel';
         cancelBtn.textContent = 'Cancel';
-        cancelBtn.onclick = () => cont.replaceWith(renderCard(blockIndex, false));
+        cancelBtnRef = cancelBtn;
 
-        headerActions.append(editAllBtn, delCardBtn, cancelBtn);
+        const cancelDeleteCardBtn = document.createElement('button');
+        cancelDeleteCardBtn.className = 'btn-sleek-cancel';
+        cancelDeleteCardBtn.textContent = 'Cancel';
+        cancelDeleteCardBtn.style.display = 'none';
+
+        const delCardBtn = document.createElement('button');
+        delCardBtn.className = 'btn-sleek-delete';
+        delCardBtn.textContent = 'Delete Card';
+        let delConfirm = false;
+
+        const resetDeleteCardConfirm = () => {
+          delConfirm = false;
+          delCardBtn.className = 'btn-sleek-delete';
+          delCardBtn.textContent = 'Delete Card';
+          cancelDeleteCardBtn.style.display = 'none';
+          cancelBtn.style.display = 'inline-block';
+        };
+
+        cancelDeleteCardBtn.onclick = resetDeleteCardConfirm;
+        cancelBtn.onclick = () => {
+          if (isCardDirty() && !cancelBtnSure) {
+            cancelBtnSure = true;
+            cancelBtn.textContent = 'Sure';
+            cancelBtn.className = 'btn-sleek-confirm';
+            return;
+          }
+          cont.replaceWith(renderCard(blockIndex, false));
+        };
+
+        delCardBtn.onclick = async () => {
+          if (!delConfirm) {
+            delConfirm = true;
+            delCardBtn.className = 'btn-sleek-confirm';
+            delCardBtn.textContent = 'Confirm Delete Card';
+            cancelBtn.style.display = 'none';
+            cancelDeleteCardBtn.style.display = 'inline-block';
+            return;
+          }
+          const now = formatNowTimestamp();
+          const newFields = fields.filter(f => f.tag.toLowerCase() !== 'availability');
+          newFields.push({ tag: 'Availability', value: 'Deleted' });
+          const updated = updateDateUpdatedTag(buildBlockXml(rootTag, newFields), now);
+          const prev = decryptedBlocks[blockIndex];
+          decryptedBlocks[blockIndex] = updated;
+          const ok = await saveAllToBackend();
+          if (ok) handleSearch();
+          else {
+            decryptedBlocks[blockIndex] = prev;
+            resetDeleteCardConfirm();
+          }
+        };
+
+        headerActions.append(deleteMultipleBtn, deleteMultipleCancelBtn, cancelEditAllBtn, editAllBtn, delCardBtn, cancelDeleteCardBtn, cancelBtn);
         headerRow.appendChild(headerActions);
         cont.appendChild(headerRow);
 
-        const fieldsContainer = document.createElement('div');
         cont.appendChild(fieldsContainer);
 
         fields.forEach((f, fieldIdx) => {
@@ -1164,13 +1522,18 @@
 
           const fieldDiv = document.createElement('div');
           fieldDiv.className = 'result-field' + (isFree ? ' multiline-row' : '');
+          fieldDiv.dataset.fieldIdx = String(fieldIdx);
 
           const mainDiv = document.createElement('div');
           mainDiv.className = 'field-main';
 
-          const label = document.createElement('small');
-          label.className = 'field-label';
-          label.textContent = f.tag + ':';
+          const tagInput = document.createElement('input');
+          tagInput.type = 'text';
+          tagInput.readOnly = true;
+          tagInput.className = 'field-input';
+          tagInput.style.maxWidth = '130px';
+          tagInput.style.fontWeight = '600';
+          tagInput.value = f.tag;
 
           let valueEl;
           if (isFree) {
@@ -1189,7 +1552,7 @@
             valueEl = inp;
           }
 
-          mainDiv.append(label, valueEl);
+          mainDiv.append(tagInput, valueEl);
           fieldDiv.appendChild(mainDiv);
 
           const actionsDiv = document.createElement('div');
@@ -1197,24 +1560,83 @@
 
           const startEdit = () => {
             if (activeFieldEditors.has(fieldIdx)) return;
+            const initialTag = f.tag;
+            const initialValue = isPwd ? (valueEl.dataset.realValue || f.value) : f.value;
+            const initialParent = fieldDiv.parentNode;
+            const initialNextSibling = fieldDiv.nextSibling;
+
+            tagInput.readOnly = false;
+            tagInput.classList.add('editing');
             valueEl.readOnly = false;
             valueEl.classList.add('editing');
-            if (isPwd) valueEl.value = valueEl.dataset.realValue || f.value;
-            activeFieldEditors.set(fieldIdx, { getValue: () => valueEl.value });
-            editAllConfirm = false;
-            syncEditAllButton();
+            if (isPwd) valueEl.value = initialValue;
+
+            const checkDirty = () => {
+              const curTag = tagInput.value.trim();
+              const curVal = valueEl.value;
+              const moved = fieldDiv.parentNode !== initialParent || fieldDiv.nextSibling !== initialNextSibling;
+              return moved || curTag !== initialTag || curVal !== initialValue;
+            };
+
+            activeFieldEditors.set(fieldIdx, {
+              getTag: () => tagInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, ''),
+              getValue: () => valueEl.value,
+              isDirty: checkDirty
+            });
+
+            saveAllConfirm = false;
+            syncEditAllButtons();
 
             actionsDiv.innerHTML = '';
             let saveConfirm = false;
+            let fieldCancelSure = false;
+
+            const moveUpBtn = document.createElement('button');
+            moveUpBtn.className = 'btn-sleek-move';
+            moveUpBtn.textContent = '↑';
+            moveUpBtn.title = 'Move up';
+            moveUpBtn.onclick = () => {
+              if (fieldDiv.previousElementSibling) {
+                fieldsContainer.insertBefore(fieldDiv, fieldDiv.previousElementSibling);
+                hasPendingMoves = true;
+                saveAllConfirm = false;
+                syncEditAllButtons();
+              }
+            };
+
+            const moveDownBtn = document.createElement('button');
+            moveDownBtn.className = 'btn-sleek-move';
+            moveDownBtn.textContent = '↓';
+            moveDownBtn.title = 'Move down';
+            moveDownBtn.onclick = () => {
+              if (fieldDiv.nextElementSibling) {
+                fieldsContainer.insertBefore(fieldDiv.nextElementSibling, fieldDiv);
+                hasPendingMoves = true;
+                saveAllConfirm = false;
+                syncEditAllButtons();
+              }
+            };
 
             const saveBtn = document.createElement('button');
             saveBtn.className = 'btn-sleek-save';
             saveBtn.textContent = 'Save';
             saveBtn.onclick = async () => {
               if (!saveConfirm) { saveConfirm = true; saveBtn.className = 'btn-sleek-confirm'; saveBtn.textContent = 'Confirm'; return; }
-              const updatedFields = parseXmlFields(decryptedBlocks[blockIndex]);
-              updatedFields[fieldIdx].value = valueEl.value;
-              const updatedXml = updateDateUpdatedTag(buildBlockXml(rootTag, updatedFields), formatNowTimestamp());
+              const orderedFields = [];
+              const currentFields = parseXmlFields(decryptedBlocks[blockIndex]);
+              Array.from(fieldsContainer.querySelectorAll('.result-field[data-field-idx]')).forEach(rowEl => {
+                const origIdx = parseInt(rowEl.dataset.fieldIdx, 10);
+                const baseField = currentFields[origIdx];
+                if (!baseField) return;
+                const editor = activeFieldEditors.get(origIdx);
+                if (editor) {
+                  const nextTag = editor.getTag ? editor.getTag() : baseField.tag;
+                  orderedFields.push({ tag: nextTag || baseField.tag, value: editor.getValue() });
+                } else {
+                  orderedFields.push(baseField);
+                }
+              });
+              const updatedXml = updateDateUpdatedTag(buildBlockXml(rootTag, orderedFields), formatNowTimestamp());
               const prev = decryptedBlocks[blockIndex];
               decryptedBlocks[blockIndex] = updatedXml;
               const ok = await saveAllToBackend();
@@ -1225,19 +1647,48 @@
             const cancelFieldBtn = document.createElement('button');
             cancelFieldBtn.className = 'btn-sleek-cancel';
             cancelFieldBtn.textContent = 'Cancel';
+
+            const onFieldInput = () => {
+              if (!checkDirty()) {
+                fieldCancelSure = false;
+                cancelFieldBtn.textContent = 'Cancel';
+                cancelFieldBtn.className = 'btn-sleek-cancel';
+              }
+              resetGlobalCancelSure();
+            };
+            tagInput.addEventListener('input', onFieldInput);
+            valueEl.addEventListener('input', onFieldInput);
+
             cancelFieldBtn.onclick = () => {
+              if (checkDirty() && !fieldCancelSure) {
+                fieldCancelSure = true;
+                cancelFieldBtn.textContent = 'Sure';
+                cancelFieldBtn.className = 'btn-sleek-confirm';
+                return;
+              }
+              tagInput.removeEventListener('input', onFieldInput);
+              valueEl.removeEventListener('input', onFieldInput);
+              if (initialParent) initialParent.insertBefore(fieldDiv, initialNextSibling);
               activeFieldEditors.delete(fieldIdx);
-              editAllConfirm = false;
+              if (activeFieldEditors.size === 0 && !xmlEditorState) {
+                hasPendingMoves = false;
+                isEditAllMode = false;
+              }
+              saveAllConfirm = false;
               renderThreeButtons();
-              syncEditAllButton();
+              syncEditAllButtons();
+              resetGlobalCancelSure();
             };
 
             if (isFree) actionsDiv.appendChild(createFreeAreaToggleBtn(valueEl));
-            actionsDiv.append(saveBtn, cancelFieldBtn);
+            actionsDiv.append(moveUpBtn, moveDownBtn, saveBtn, cancelFieldBtn);
           };
 
           const renderThreeButtons = () => {
             actionsDiv.innerHTML = '';
+            tagInput.readOnly = true;
+            tagInput.classList.remove('editing');
+            tagInput.value = f.tag;
             valueEl.readOnly = true;
             valueEl.classList.remove('editing');
             valueEl.value = isPwd ? '********' : f.value;
@@ -1250,23 +1701,43 @@
             const delFieldBtn = document.createElement('button');
             delFieldBtn.className = 'btn-sleek-delete';
             delFieldBtn.textContent = 'Delete';
-            let delConfirm = false;
-            delFieldBtn.onclick = async () => {
-              if (!delConfirm) { delConfirm = true; delFieldBtn.className = 'btn-sleek-confirm'; delFieldBtn.textContent = 'Confirm'; return; }
-              const currentXml = decryptedBlocks[blockIndex];
-              const newTagName = getNextDeletedTagName(currentXml, f.tag);
-              const updatedFields = parseXmlFields(currentXml);
-              const [removed] = updatedFields.splice(fieldIdx, 1);
-              removed.tag = newTagName;
-              const freeIdx = updatedFields.findIndex(x => isFreeAreaTag(x.tag));
-              if (freeIdx !== -1) updatedFields.splice(freeIdx, 0, removed);
-              else updatedFields.push(removed);
-              const updatedXml = updateDateUpdatedTag(buildBlockXml(rootTag, updatedFields), formatNowTimestamp());
-              const prev = decryptedBlocks[blockIndex];
-              decryptedBlocks[blockIndex] = updatedXml;
-              const ok = await saveAllToBackend();
-              if (ok) cont.replaceWith(renderCard(blockIndex, true));
-              else decryptedBlocks[blockIndex] = prev;
+            delFieldBtn.onclick = () => {
+              pendingTagDeletes.add(fieldIdx);
+              syncDeleteMultipleButton();
+              actionsDiv.innerHTML = '';
+
+              const confirmDelBtn = document.createElement('button');
+              confirmDelBtn.className = 'btn-sleek-confirm';
+              confirmDelBtn.textContent = 'Delete';
+              confirmDelBtn.onclick = async () => {
+                const currentXml = decryptedBlocks[blockIndex];
+                const newTagName = getNextDeletedTagName(currentXml, f.tag);
+                const updatedFields = parseXmlFields(currentXml);
+                const targetIdx = updatedFields.findIndex((item, i) => i === fieldIdx && item.tag === f.tag) !== -1
+                  ? fieldIdx
+                  : updatedFields.findIndex(item => item.tag === f.tag);
+                if (targetIdx === -1) return;
+                const [removed] = updatedFields.splice(targetIdx, 1);
+                updatedFields.push({ tag: newTagName, value: removed.value });
+                const updatedXml = updateDateUpdatedTag(buildBlockXml(rootTag, updatedFields), formatNowTimestamp());
+                const prev = decryptedBlocks[blockIndex];
+                decryptedBlocks[blockIndex] = updatedXml;
+                const ok = await saveAllToBackend();
+                if (ok) cont.replaceWith(renderCard(blockIndex, true));
+                else decryptedBlocks[blockIndex] = prev;
+              };
+
+              const cancelDelBtn = document.createElement('button');
+              cancelDelBtn.className = 'btn-sleek-cancel';
+              cancelDelBtn.textContent = 'Cancel';
+              cancelDelBtn.onclick = () => {
+                pendingTagDeletes.delete(fieldIdx);
+                syncDeleteMultipleButton();
+                renderThreeButtons();
+              };
+
+              if (isFree) actionsDiv.appendChild(createFreeAreaToggleBtn(valueEl));
+              actionsDiv.append(confirmDelBtn, cancelDelBtn);
             };
 
             const addTagBtn = document.createElement('button');
@@ -1294,7 +1765,7 @@
               const downBtn = document.createElement('button');
               downBtn.className = 'btn-sleek-move';
               downBtn.textContent = 'Down';
-              downBtn.onclick = () => { if (addRow.nextElementSibling) fieldsContainer.insertBefore(addRow.nextElementSibling, addRow); };
+              downBtn.onclick = () => { if (addRow.nextElementSibling) fieldsContainer.insertBefore(addRow, addRow.nextElementSibling); };
               const saveNewBtn = document.createElement('button');
               saveNewBtn.className = 'btn-sleek-save';
               saveNewBtn.textContent = 'Save';
@@ -1357,18 +1828,21 @@
           xmlArea.classList.remove('editing');
           xmlArea.value = decryptedBlocks[blockIndex].trim();
 
-          const editXmlBtn = document.createElement('button');
-          editXmlBtn.className = 'btn-sleek-edit';
-          editXmlBtn.textContent = 'Edit';
-          editXmlBtn.onclick = () => {
+          const startXmlEdit = () => {
+            if (xmlEditorState) return;
+            const initialXml = xmlArea.value;
             xmlArea.readOnly = false;
             xmlArea.classList.add('editing');
-            xmlEditorState = { getValue: () => xmlArea.value };
-            editAllConfirm = false;
-            syncEditAllButton();
-            xmlArea.focus();
+            xmlEditorState = {
+              getValue: () => xmlArea.value,
+              isDirty: () => xmlArea.value !== initialXml
+            };
+            saveAllConfirm = false;
+            syncEditAllButtons();
             xmlActions.innerHTML = '';
             let saveConfirm = false;
+            let xmlCancelSure = false;
+
             const saveXmlBtn = document.createElement('button');
             saveXmlBtn.className = 'btn-sleek-save';
             saveXmlBtn.textContent = 'Save';
@@ -1383,12 +1857,45 @@
               if (ok) cont.replaceWith(renderCard(blockIndex, true));
               else decryptedBlocks[blockIndex] = prev;
             };
+
             const cancelXmlBtn = document.createElement('button');
             cancelXmlBtn.className = 'btn-sleek-cancel';
             cancelXmlBtn.textContent = 'Cancel';
-            cancelXmlBtn.onclick = () => { xmlEditorState = null; editAllConfirm = false; renderXmlThreeButtons(); syncEditAllButton(); };
+
+            const onXmlInput = () => {
+              if (xmlArea.value === initialXml) {
+                xmlCancelSure = false;
+                cancelXmlBtn.textContent = 'Cancel';
+                cancelXmlBtn.className = 'btn-sleek-cancel';
+              }
+              resetGlobalCancelSure();
+            };
+            xmlArea.addEventListener('input', onXmlInput);
+
+            cancelXmlBtn.onclick = () => {
+              if (xmlArea.value !== initialXml && !xmlCancelSure) {
+                xmlCancelSure = true;
+                cancelXmlBtn.textContent = 'Sure';
+                cancelXmlBtn.className = 'btn-sleek-confirm';
+                return;
+              }
+              xmlArea.removeEventListener('input', onXmlInput);
+              xmlEditorState = null;
+              if (activeFieldEditors.size === 0) isEditAllMode = false;
+              saveAllConfirm = false;
+              renderXmlThreeButtons();
+              syncEditAllButtons();
+              resetGlobalCancelSure();
+            };
             xmlActions.append(saveXmlBtn, cancelXmlBtn);
           };
+
+          startXmlEditRef = startXmlEdit;
+
+          const editXmlBtn = document.createElement('button');
+          editXmlBtn.className = 'btn-sleek-edit';
+          editXmlBtn.textContent = 'Edit';
+          editXmlBtn.onclick = () => { startXmlEdit(); xmlArea.focus(); };
 
           const delXmlBtn = document.createElement('button');
           delXmlBtn.className = 'btn-sleek-delete';
@@ -1397,11 +1904,8 @@
           delXmlBtn.onclick = async () => {
             if (!delConfirm) { delConfirm = true; delXmlBtn.className = 'btn-sleek-confirm'; delXmlBtn.textContent = 'Confirm'; return; }
             const newFields = fields.filter(f => f.tag.toLowerCase() !== 'availability');
-            const availEntry = { tag: 'Availability', value: 'Deleted' };
-            const freeIdx = newFields.findIndex(f => /^(FreeArea|textarea)$/i.test(f.tag));
-            if (freeIdx !== -1) newFields.splice(freeIdx, 0, availEntry);
-            else newFields.push(availEntry);
-            const updatedXml = updateDateUpdatedTag(buildBlockXml('ACTDET-DELETED', newFields), formatNowTimestamp());
+            newFields.push({ tag: 'Availability', value: 'Deleted' });
+            const updatedXml = updateDateUpdatedTag(buildBlockXml(rootTag, newFields), formatNowTimestamp());
             const prev = decryptedBlocks[blockIndex];
             decryptedBlocks[blockIndex] = updatedXml;
             const ok = await saveAllToBackend();
@@ -1592,9 +2096,13 @@
       setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 0);
     }
 
-    document.getElementById('aesPassword').addEventListener('keypress', function(e) {
-      if (e.key === 'Enter') { e.preventDefault(); loadEncryptedData(); }
+    const aesPwdEl = document.getElementById('aesPassword');
+    aesPwdEl.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); loadEncryptedData(false); }
     });
+    aesPwdEl.addEventListener('input', scheduleAutoLoad);
+    document.getElementById('linkInput').addEventListener('input', scheduleAutoLoad);
+    document.getElementById('encryptedLinkSelector').addEventListener('change', scheduleAutoLoad);
 
     setupPINModal({
       pinInputId: 'pinInput',
