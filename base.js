@@ -179,7 +179,7 @@ const base = {
 
 // --- PIN modal reusable functions start here ---
 
-async function unlockWithPIN(pinInputId, keyInputId, modalId, errorId) {
+async function unlockWithPIN(pinInputId, keyInputId, modalId, errorId, isAuto = false) {
     const pinInput = document.getElementById(pinInputId);
     const keyInputEl = document.getElementById(keyInputId);
     const pinModal = document.getElementById(modalId);
@@ -188,7 +188,12 @@ async function unlockWithPIN(pinInputId, keyInputId, modalId, errorId) {
     const pin = pinInput.value.trim();
     const keyInput = keyInputEl.value.trim();
 
+    if (isAuto && pin.length < 4) {
+        return;
+    }
+
     if (!keyInput) {
+        if (isAuto) return;
         pinError.style.display = 'block';
         pinError.textContent = "Enter key first.";
         return;
@@ -202,6 +207,7 @@ async function unlockWithPIN(pinInputId, keyInputId, modalId, errorId) {
         pinModal.style.display = 'none';
         document.body.classList.remove('blur');
     } catch(err) {
+        if (isAuto) return;
         pinError.style.display = 'block';
         pinError.textContent = "Incorrect PIN or key.";
         pinInput.value = '';
@@ -216,9 +222,9 @@ function setupPINModal({ pinInputId, keyInputId, modalId, pinSubmitId, errorId, 
     document.body.classList.add('blur');
     pinInput.focus();
 
-    pinSubmit.addEventListener('click', () => unlockWithPIN(pinInputId, keyInputId, modalId, errorId));
+    pinSubmit.addEventListener('click', () => unlockWithPIN(pinInputId, keyInputId, modalId, errorId, false));
     pinInput.addEventListener('keyup', function(e){
-        if (e.key === 'Enter') unlockWithPIN(pinInputId, keyInputId, modalId, errorId);
+        if (e.key === 'Enter') unlockWithPIN(pinInputId, keyInputId, modalId, errorId, false);
     });
 
     if (autoUnlock) {
@@ -226,9 +232,11 @@ function setupPINModal({ pinInputId, keyInputId, modalId, pinSubmitId, errorId, 
         let timer;
         pinInput.addEventListener('input', () => {
             clearTimeout(timer);
+            const pin = pinInput.value.trim();
+            if (pin.length < 4) return;
             timer = setTimeout(() => {
-                unlockWithPIN(pinInputId, keyInputId, modalId, errorId);
-            }, 300); // wait 300ms after typing stops
+                unlockWithPIN(pinInputId, keyInputId, modalId, errorId, true);
+            }, 450); // wait 450ms after typing stops
         });
     }
 }
